@@ -1,0 +1,259 @@
+import type { PlantStage, PlantStatus } from './enums.js';
+import type {
+  Cultivar,
+  LineageTreeNode,
+  PhenoEvaluation,
+  Phenotype,
+  PhenotypeComparisonRow,
+  PlantInstance,
+  PlantPhoto,
+  PlantSummary,
+} from './schemas.js';
+
+const MS_PER_DAY = 86_400_000;
+const TAG_CODE_REGEX = /^[A-Za-z0-9_-]{2,32}$/;
+
+export function formatTagCode(prefix: string, num: number, padLength = 3): string {
+  const cleanPrefix = prefix.trim().toUpperCase();
+  return `${cleanPrefix}${String(num).padStart(padLength, '0')}`;
+}
+
+export function parseTagCodeFromScan(rawInput: string): string | null {
+  const trimmed = rawInput.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  // Handle full URLs or relative paths containing /t/<tagCode>
+  const pathMatch = trimmed.match(/(?:^|\/)t\/([A-Za-z0-9_-]{2,32})(?:[/?#]|$)/i);
+  if (pathMatch?.[1]) {
+    return pathMatch[1].toUpperCase();
+  }
+
+  // Strip URL query/hash if someone scanned a plain path segment
+  const candidate = trimmed.split(/[?#]/)[0]?.trim() ?? '';
+  if (TAG_CODE_REGEX.test(candidate)) {
+    return candidate.toUpperCase();
+  }
+
+  return null;
+}
+
+export function deriveStageMilestones(
+  current: Pick<
+    PlantInstance,
+    'originType' | 'stage' | 'status' | 'rootedAt' | 'flippedAt' | 'harvestedAt'
+  >,
+  nextStage: PlantStage,
+  occurredAt: string,
+): Partial<Pick<PlantInstance, 'rootedAt' | 'flippedAt' | 'harvestedAt' | 'status'>> {
+  const updates: Partial<
+    Pick<PlantInstance, 'rootedAt' | 'flippedAt' | 'harvestedAt' | 'status'>
+  > = {};
+
+  if (
+    nextStage === 'veg' &&
+    (current.stage === 'clone' || current.originType === 'clone') &&
+    !current.rootedAt
+  ) {
+    updates.rootedAt = occurredAt;
+  }
+
+  if (nextStage === 'flower' && !current.flippedAt) {
+    updates.flippedAt = occurredAt;
+  }
+
+  if (nextStage === 'dry' || nextStage === 'cure') {
+    if (!current.harvestedAt) {
+      updates.harvestedAt = occurredAt;
+    }
+    if (current.status === ('active' satisfies PlantStatus)) {
+      updates.status = 'harvested';
+    }
+  }
+
+  return updates;
+}
+
+export function computeDaysToRoot(
+  plant: Pick<PlantInstance, 'startedAt' | 'rootedAt'>,
+): number | null {
+  if (!plant.rootedAt) {
+    return null;
+  }
+  const startMs = Date.parse(plant.startedAt);
+  const rootMs = Date.parse(plant.rootedAt);
+  if (Number.isNaN(startMs) || Number.isNaN(rootMs)) {
+    return null;
+  }
+  return Math.max(0, Math.round((rootMs - startMs) / MS_PER_DAY));
+}
+
+export function computeFloweringDays(
+  plant: Pick<PlantInstance, 'flippedAt' | 'harvestedAt'>,
+  nowIso?: string,
+): number | null {
+  if (!plant.flippedAt) {
+    return null;
+  }
+  const flipMs = Date.parse(plant.flippedAt);
+  const endSource = plant.harvestedAt ?? nowIso ?? new Date().toISOString();
+  const endMs = Date.parse(endSource);
+  if (Number.isNaN(flipMs) || Number.isNaN(endMs)) {
+    return null;
+  }
+  return Math.max(0, Math.round((endMs - flipMs) / MS_PER_DAY));
+}
+
+export function buildLineageTree(plants: PlantSummary[]): LineageTreeNode[] {
+  const byId = new Map<string, PlantSummary>();
+  const childrenByParent = new Map<string, PlantSummary[]>();
+
+  for (const plant of plants) {
+    byId.set(plant.id, plant);
+  }
+
+  const roots: PlantSummary[] = [];
+  for (const plant of plants) {
+    if (!plant.parentInstanceId || !byId.has(plant.parentInstanceId)) {
+      roots.push(plant);
+    } else {
+      const list = childrenByParent.get(plant.parentInstanceId) ?? [];
+      list.push(plant);
+      childrenByParent.set(plant.parentInstanceId, list);
+    }
+  }
+
+  const sortPlants = (a: PlantSummary, b: PlantSummary): number => {
+    if (a.generation !== b.generation) return a.generation - b.generation;
+    const dateDiff = Date.parse(a.startedAt) - Date.parse(b.startedAt);
+    if (!Number.isNaN(dateDiff) && dateDiff !== 0) return dateDiff;
+    return a.displayName.localeCompare(b.displayName);
+  };
+
+  const visited = new Set<string>();
+  const buildNode = (plant: PlantSummary): LineageTreeNode => {
+    visited.add(plant.id);
+    const rawChildren = (childrenByParent.get(plant.id) ?? []).slice().sort(sortPlants);
+    const children: LineageTreeNode[] = [];
+    for (const child of rawChildren) {
+      if (!visited.has(child.id)) {
+        children.push(buildNode(child));
+      }
+    }
+    return { plant, children };
+  };
+
+  return roots.slice().sort(sortPlants).map(buildNode);
+}
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function averageNullable(values: Array<number | null | undefined>): number | null {
+  let sum = 0;
+  let count = 0;
+  for (const val of values) {
+    if (typeof val === 'number' && !Number.isNaN(val)) {
+      sum += val;
+      count += 1;
+    }
+  }
+  return count > 0 ? round1(sum / count) : null;
+}
+
+export function computePhenotypeRollup(
+  phenotype: Phenotype,
+  cultivar: Cultivar,
+  instances: PlantInstance[],
+  evaluations: PhenoEvaluation[],
+  photos: PlantPhoto[],
+): PhenotypeComparisonRow {
+  const phenoInstances = instances.filter((p) => p.phenotypeId === phenotype.id);
+  const instanceIds = new Set(phenoInstances.map((p) => p.id));
+  const phenoEvals = evaluations.filter((e) => instanceIds.has(e.plantInstanceId));
+  const phenoPhotos = photos
+    .filter((ph) => instanceIds.has(ph.plantInstanceId))
+    .slice()
+    .sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt));
+
+  const avgRootingSpeed = averageNullable(phenoEvals.map((e) => e.rootingSpeed));
+  const avgVigor = averageNullable(phenoEvals.map((e) => e.vigor));
+  const avgStructureStretch = averageNullable(phenoEvals.map((e) => e.structureStretch));
+  const avgPestMoldResistance = averageNullable(phenoEvals.map((e) => e.pestMoldResistance));
+  const avgTrichomesBagAppeal = averageNullable(phenoEvals.map((e) => e.trichomesBagAppeal));
+  const avgAromaScore = averageNullable(phenoEvals.map((e) => e.aromaScore));
+  const avgSmokeEffect = averageNullable(phenoEvals.map((e) => e.smokeEffect));
+
+  const ratingDimensions = [
+    avgRootingSpeed,
+    avgVigor,
+    avgStructureStretch,
+    avgPestMoldResistance,
+    avgTrichomesBagAppeal,
+    avgAromaScore,
+    avgSmokeEffect,
+  ];
+  const avgOverallScore = averageNullable(ratingDimensions);
+
+  const yieldValues = phenoEvals
+    .map((e) => e.dryYieldGrams)
+    .filter((v): v is number => typeof v === 'number' && !Number.isNaN(v));
+  const totalDryYieldGrams =
+    yieldValues.length > 0 ? round1(yieldValues.reduce((acc, v) => acc + v, 0)) : null;
+  const avgDryYieldGrams = averageNullable(yieldValues);
+
+  const daysToRootList = phenoInstances
+    .filter((p) => p.originType === 'clone' && p.rootedAt !== null)
+    .map((p) => computeDaysToRoot(p));
+  const avgDaysToRoot = averageNullable(daysToRootList);
+
+  const completedFloweringDaysList = phenoInstances
+    .filter((p) => p.flippedAt !== null && p.harvestedAt !== null)
+    .map((p) => computeFloweringDays(p));
+  const avgFloweringDays = averageNullable(completedFloweringDaysList);
+
+  const tagFrequency = new Map<string, number>();
+  for (const ev of phenoEvals) {
+    for (const tag of ev.aromaTags) {
+      const clean = tag.trim();
+      if (clean) {
+        tagFrequency.set(clean, (tagFrequency.get(clean) ?? 0) + 1);
+      }
+    }
+  }
+  const aromaTags = Array.from(tagFrequency.entries())
+    .sort((a, b) => (b[1] !== a[1] ? b[1] - a[1] : a[0].localeCompare(b[0])))
+    .map(([tag]) => tag);
+
+  const latestEvaluatedAt =
+    phenoEvals.length > 0
+      ? phenoEvals
+          .map((e) => e.updatedAt)
+          .sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null
+      : null;
+
+  return {
+    phenotype,
+    cultivar,
+    instanceCount: phenoInstances.length,
+    activeCount: phenoInstances.filter((p) => p.status === 'active').length,
+    harvestedCount: phenoInstances.filter((p) => p.status === 'harvested').length,
+    avgRootingSpeed,
+    avgVigor,
+    avgStructureStretch,
+    avgPestMoldResistance,
+    avgTrichomesBagAppeal,
+    avgAromaScore,
+    avgSmokeEffect,
+    avgOverallScore,
+    totalDryYieldGrams,
+    avgDryYieldGrams,
+    avgDaysToRoot,
+    avgFloweringDays,
+    aromaTags,
+    thumbnailUrl: phenoPhotos[0]?.url ?? null,
+    latestEvaluatedAt,
+  };
+}

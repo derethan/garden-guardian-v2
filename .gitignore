@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+uploads/
+apps/api/uploads/
+apps/api/drizzle/meta/*.json.bak
+.vite/
