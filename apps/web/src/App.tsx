@@ -1,0 +1,50 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { Toaster } from 'sonner';
+import { AppShell } from './components/layout/AppShell';
+import { AuthGuard } from './components/layout/AuthGuard';
+import { RepositoryProvider } from './data/RepositoryContext';
+import { LoginPage } from './features/auth/LoginPage';
+import { PhenoComparisonPage } from './features/pheno-hunt/PhenoComparisonPage';
+import { PlantDetailPage } from './features/plants/PlantDetailPage';
+import { PlantsListPage } from './features/plants/PlantsListPage';
+import { FeedPresetsPage } from './features/presets/FeedPresetsPage';
+import { TagManagementPage } from './features/qr-tags/TagManagementPage';
+import { TagResolverPage } from './features/qr-tags/TagResolverPage';
+import { ZonesPage } from './features/zones/ZonesPage';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 15_000,
+      retry: 1,
+    },
+  },
+});
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <RepositoryProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route element={<AuthGuard />}>
+              <Route element={<AppShell />}>
+                <Route path="/" element={<ZonesPage />} />
+                <Route path="/plants" element={<PlantsListPage />} />
+                <Route path="/plants/:plantId" element={<PlantDetailPage />} />
+                <Route path="/t/:tagCode" element={<TagResolverPage />} />
+                <Route path="/tags" element={<TagManagementPage />} />
+                <Route path="/presets" element={<FeedPresetsPage />} />
+                <Route path="/compare" element={<PhenoComparisonPage />} />
+              </Route>
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </BrowserRouter>
+        <Toaster theme="dark" position="top-center" richColors />
+      </RepositoryProvider>
+    </QueryClientProvider>
+  );
+}

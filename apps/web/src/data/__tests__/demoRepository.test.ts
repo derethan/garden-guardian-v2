@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { RepositoryError } from '../apiRepository';
+import { DemoRepository } from '../demoRepository';
+
+describe('DemoRepository parity & dual datasets', () => {
+  it('switches cleanly between Cannabis Pheno Hunt and Heirloom Botanical datasets and resets', async () => {
+    const repo = new DemoRepository('cannabis');
+    const cannabisCultivars = await repo.listCultivars();
+    expect(cannabisCultivars.some((c) => c.name.includes('Blue Dream'))).toBe(true);
+
+    repo.setDataset('botanical');
+    const botanicalCultivars = await repo.listCultivars();
+    expect(botanicalCultivars.some((c) => c.name.includes('Sugar Rush'))).toBe(true);
+
+    await repo.createCultivar({ name: 'Temporary Cultivar' });
+    expect((await repo.listCultivars()).some((c) => c.name === 'Temporary Cultivar')).toBe(true);
+
+    repo.reset();
+    expect((await repo.listCultivars()).some((c) => c.name === 'Temporary Cultivar')).toBe(false);
+  });
+
+  it('enforces clone lineage, parent delete guard, QR reassignment history, and batch feed', async () => {
+    const repo = new DemoRepository('cannabis');
+    repo.reset();
+
+    const plants = await repo.listPlants({ status: 'active' });
+    const mother = plants.find((p) => p.role === 'mother')!;
+    const zones = await repo.listZones();
+    const dome = zones.find((z) => z.name === 'Clone Dome')!;
+
+    // Take 2 clones -> Gen + 1
+    const cloneResult = await repo.takeClones(mother.id, {
+      count: 2,
+      zoneId: dome.id,
+      role: 'hunt',
+    });
+    expect(cloneResult.clones).toHaveLength(2);
+    expect(cloneResult.clones[0]!.generation).toBe(mother.generation + 1);
+    expect(cloneResult.parentEvent.eventType).toBe('clone_taken');
+
+    // Deleting parent with clones throws LINEAGE_PROTECTED
+    await expect(repo.deletePlant(mother.id)).rejects.toMatchObject({
+      code: 'LINEAGE_PROTECTED',
+    });
+
+    // Assign TAG-010 to clone 1, conflict on clone 2 without forceReassign, succeed with forceReassign
+    const c1 = cloneResult.clones[0]!;
+    const c2 = cloneResult.clones[1]!;
+
+    const assigned1 = await repo.assignTag('TAG-010', {
+      plantInstanceId: c1.id,
+      forceReassign: false,
+    });
+    expect(assigned1.status).toBe('assigned');
+    expect(assigned1.plant?.id).toBe(c1.id);
+
+    await expect(
+      repo.assignTag('TAG-010', { plantInstanceId: c2.id, forceReassign: false }),
+    ).rejects.toBeInstanceOf(RepositoryError);
+
+    const reassigned = await repo.assignTag('TAG-010', {
+      plantInstanceId: c2.id,
+      forceReassign: true,
+    });
+    expect(reassigned.plant?.id).toBe(c2.id);
+    expect(reassigned.history).toHaveLength(2);
+    expect(reassigned.history.filter((h) => h.unassignedAt === null)).toHaveLength(1);
+
+    // Zone batch feed logs only for checked plant IDs
+    const presets = await repo.listFeedPresets();
+    const batchEvents = await repo.createZoneBatchEvent({
+      zoneId: dome.id,
+      eventType: 'feed',
+      plantInstanceIds: [c1.id],
+      feedPresetId: presets[0]!.id,
+    });
+    expect(batchEvents).toHaveLength(1);
+    expect(batchEvents[0]!.feedPresetSnapshot?.name).toBe(presets[0]!.name);
+
+    // Phenotype comparison rollup returns scored rows
+    const comparison = await repo.getPhenotypeComparison();
+    expect(comparison.length).toBeGreaterThanOrEqual(2);
+  });
+});

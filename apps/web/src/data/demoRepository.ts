@@ -1,0 +1,994 @@
+import {
+  buildLineageTree,
+  computePhenotypeRollup,
+  deriveStageMilestones,
+  formatTagCode,
+  tagCodeSchema,
+  type AssignTagInput,
+  type AuthUser,
+  type BatchCreateTagsInput,
+  type CreateCultivarInput,
+  type CreateFeedPresetInput,
+  type CreateGrowRunInput,
+  type CreatePhenotypeInput,
+  type CreatePlantEventInput,
+  type CreatePlantInput,
+  type CreateSpaceInput,
+  type CreateZoneInput,
+  type Cultivar,
+  type DataRepository,
+  type FeedPreset,
+  type GrowRun,
+  type LineageTreeNode,
+  type LoginInput,
+  type PhenoEvaluation,
+  type Phenotype,
+  type PhenotypeComparisonFilter,
+  type PhenotypeComparisonRow,
+  type PlantEvent,
+  type PlantFilter,
+  type PlantInstance,
+  type PlantPhoto,
+  type PlantSummary,
+  type QrTag,
+  type QrTagWithAssignment,
+  type Space,
+  type TagAssignmentWithPlant,
+  type TagResolution,
+  type TakeClonesInput,
+  type TakeClonesResult,
+  type UpdateCultivarInput,
+  type UpdateFeedPresetInput,
+  type UpdateGrowRunInput,
+  type UpdatePhenotypeInput,
+  type UpdatePlantInput,
+  type UpdateSpaceInput,
+  type UpdateZoneInput,
+  type UploadPhotoPayload,
+  type UpsertPhenoEvaluationInput,
+  type Zone,
+  type ZoneBatchEventInput,
+  type ZoneWithStats,
+} from '@gg/shared';
+import { RepositoryError } from './apiRepository';
+import {
+  buildBotanicalDemoState,
+  buildCannabisDemoState,
+  type DemoDatasetKey,
+  type DemoState,
+} from './demoSeeds';
+
+export interface KeyValueStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+class MemoryStorage implements KeyValueStorage {
+  private map = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.map.get(key) ?? null;
+  }
+  setItem(key: string, value: string): void {
+    this.map.set(key, value);
+  }
+  removeItem(key: string): void {
+    this.map.delete(key);
+  }
+}
+
+const DEMO_USER: AuthUser = {
+  id: 'demo-user',
+  email: 'demo@gg.home.example',
+  displayName: 'Portfolio Demo',
+};
+
+function genId(prefix: string): string {
+  const rand =
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${prefix}-${rand}`;
+}
+
+function getStorageKey(dataset: DemoDatasetKey): string {
+  return `gg_v2_demo_store_${dataset}_v1`;
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (typeof FileReader !== 'undefined') {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(new Error('Failed to encode demo photo'));
+      reader.readAsDataURL(blob);
+    } else {
+      blob
+        .arrayBuffer()
+        .then((buf) => {
+          const bytes = new Uint8Array(buf);
+          let binary = '';
+          for (let i = 0; i < bytes.length; i++) {
+            binary += String.fromCharCode(bytes[i]!);
+          }
+          const b64 = typeof btoa !== 'undefined' ? btoa(binary) : Buffer.from(bytes).toString('base64');
+          resolve(`data:${blob.type || 'image/webp'};base64,${b64}`);
+        })
+        .catch(reject);
+    }
+  });
+}
+
+export class DemoRepository implements DataRepository {
+  private storage: KeyValueStorage;
+  private dataset: DemoDatasetKey;
+  private state: DemoState;
+
+  constructor(dataset: DemoDatasetKey = 'cannabis', storage?: KeyValueStorage) {
+    this.dataset = dataset;
+    this.storage =
+      storage ??
+      (typeof globalThis !== 'undefined' && 'localStorage' in globalThis
+        ? globalThis.localStorage
+        : new MemoryStorage());
+    this.state = this.loadState(dataset);
+  }
+
+  getDataset(): DemoDatasetKey {
+    return this.dataset;
+  }
+
+  setDataset(dataset: DemoDatasetKey): void {
+    this.dataset = dataset;
+    this.state = this.loadState(dataset);
+  }
+
+  reset(): void {
+    this.storage.removeItem(getStorageKey(this.dataset));
+    this.state = this.createSeed(this.dataset);
+    this.persist();
+  }
+
+  private createSeed(dataset: DemoDatasetKey): DemoState {
+    return dataset === 'botanical' ? buildBotanicalDemoState() : buildCannabisDemoState();
+  }
+
+  private loadState(dataset: DemoDatasetKey): DemoState {
+    const raw = this.storage.getItem(getStorageKey(dataset));
+    if (raw) {
+      try {
+        return JSON.parse(raw) as DemoState;
+      } catch {
+        // Fallback to fresh seed if corrupted
+      }
+    }
+    const fresh = this.createSeed(dataset);
+    this.storage.setItem(getStorageKey(dataset), JSON.stringify(fresh));
+    return fresh;
+  }
+
+  private persist(): void {
+    try {
+      this.storage.setItem(getStorageKey(this.dataset), JSON.stringify(this.state));
+    } catch {
+      // Ignore quota exceeded in extreme demo photo usage
+    }
+  }
+
+  private buildSummary(plant: PlantInstance): PlantSummary {
+    const pheno = this.state.phenotypes.find((p) => p.id === plant.phenotypeId);
+    const cultivar = pheno
+      ? this.state.cultivars.find((c) => c.id === pheno.cultivarId)
+      : undefined;
+    const zone = this.state.zones.find((z) => z.id === plant.zoneId);
+    const space = zone ? this.state.spaces.find((s) => s.id === zone.spaceId) : undefined;
+    const run = plant.runId ? this.state.growRuns.find((r) => r.id === plant.runId) : undefined;
+    const activeAssignment = this.state.tagAssignments.find(
+      (a) => a.plantInstanceId === plant.id && a.unassignedAt === null,
+    );
+
+    return {
+      ...plant,
+      cultivarId: cultivar?.id ?? '',
+      cultivarName: cultivar?.name ?? 'Unknown Cultivar',
+      phenotypeCode: pheno?.code ?? 'N/A',
+      phenotypeVerdict: pheno?.verdict ?? 'evaluating',
+      zoneName: zone?.name ?? 'Unknown Zone',
+      spaceId: space?.id ?? '',
+      spaceName: space?.name ?? 'Unknown Space',
+      runName: run?.name ?? null,
+      activeTagCode: activeAssignment?.tagCode ?? null,
+    };
+  }
+
+  // --- Auth ---
+
+  async getSession(): Promise<AuthUser | null> {
+    return DEMO_USER;
+  }
+
+  async login(_input: LoginInput): Promise<AuthUser> {
+    return DEMO_USER;
+  }
+
+  async logout(): Promise<void> {
+    // No-op in Demo Mode
+  }
+
+  // --- Spaces & Zones ---
+
+  async listSpaces(): Promise<Space[]> {
+    return [...this.state.spaces];
+  }
+
+  async createSpace(input: CreateSpaceInput): Promise<Space> {
+    const now = new Date().toISOString();
+    const space: Space = {
+      id: genId('sp'),
+      name: input.name,
+      description: input.description ?? null,
+      isArchived: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.state.spaces.push(space);
+    this.persist();
+    return space;
+  }
+
+  async updateSpace(id: string, input: UpdateSpaceInput): Promise<Space> {
+    const space = this.state.spaces.find((s) => s.id === id);
+    if (!space) throw new RepositoryError(404, 'NOT_FOUND', 'Space not found');
+    Object.assign(space, input, { updatedAt: new Date().toISOString() });
+    this.persist();
+    return { ...space };
+  }
+
+  async listZones(spaceId?: string): Promise<ZoneWithStats[]> {
+    const filtered = spaceId
+      ? this.state.zones.filter((z) => z.spaceId === spaceId)
+      : this.state.zones;
+
+    return filtered.map((zone) => {
+      const space = this.state.spaces.find((s) => s.id === zone.spaceId);
+      const activePlants = this.state.plants.filter(
+        (p) => p.zoneId === zone.id && p.status === 'active',
+      );
+      const plantIds = new Set(activePlants.map((p) => p.id));
+
+      let lastWateredAt: string | null = null;
+      let lastFedAt: string | null = null;
+      for (const ev of this.state.events) {
+        if (!plantIds.has(ev.plantInstanceId)) continue;
+        if (ev.eventType === 'water') {
+          if (!lastWateredAt || ev.occurredAt > lastWateredAt) lastWateredAt = ev.occurredAt;
+        } else if (ev.eventType === 'feed') {
+          if (!lastFedAt || ev.occurredAt > lastFedAt) lastFedAt = ev.occurredAt;
+        }
+      }
+
+      return {
+        ...zone,
+        spaceName: space?.name ?? 'Space',
+        activePlantCount: activePlants.length,
+        lastWateredAt,
+        lastFedAt,
+      };
+    });
+  }
+
+  async createZone(input: CreateZoneInput): Promise<Zone> {
+    const now = new Date().toISOString();
+    const zone: Zone = {
+      id: genId('zn'),
+      spaceId: input.spaceId,
+      name: input.name,
+      description: input.description ?? null,
+      isArchived: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.state.zones.push(zone);
+    this.persist();
+    return zone;
+  }
+
+  async updateZone(id: string, input: UpdateZoneInput): Promise<Zone> {
+    const zone = this.state.zones.find((z) => z.id === id);
+    if (!zone) throw new RepositoryError(404, 'NOT_FOUND', 'Zone not found');
+    Object.assign(zone, input, { updatedAt: new Date().toISOString() });
+    this.persist();
+    return { ...zone };
+  }
+
+  // --- Grow Runs ---
+
+  async listGrowRuns(): Promise<GrowRun[]> {
+    return [...this.state.growRuns].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+  }
+
+  async createGrowRun(input: CreateGrowRunInput): Promise<GrowRun> {
+    const now = new Date().toISOString();
+    const run: GrowRun = {
+      id: genId('run'),
+      name: input.name,
+      status: input.status ?? 'active',
+      startedAt: input.startedAt ?? now,
+      endedAt: input.endedAt ?? null,
+      notes: input.notes ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.state.growRuns.push(run);
+    this.persist();
+    return run;
+  }
+
+  async updateGrowRun(id: string, input: UpdateGrowRunInput): Promise<GrowRun> {
+    const run = this.state.growRuns.find((r) => r.id === id);
+    if (!run) throw new RepositoryError(404, 'NOT_FOUND', 'Grow run not found');
+    Object.assign(run, input, { updatedAt: new Date().toISOString() });
+    this.persist();
+    return { ...run };
+  }
+
+  // --- Cultivars & Phenotypes ---
+
+  async listCultivars(): Promise<Cultivar[]> {
+    return [...this.state.cultivars].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async createCultivar(input: CreateCultivarInput): Promise<Cultivar> {
+    const now = new Date().toISOString();
+    const cultivar: Cultivar = {
+      id: genId('cult'),
+      name: input.name,
+      breeder: input.breeder ?? null,
+      lineageNotes: input.lineageNotes ?? null,
+      notes: input.notes ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.state.cultivars.push(cultivar);
+    this.persist();
+    return cultivar;
+  }
+
+  async updateCultivar(id: string, input: UpdateCultivarInput): Promise<Cultivar> {
+    const cultivar = this.state.cultivars.find((c) => c.id === id);
+    if (!cultivar) throw new RepositoryError(404, 'NOT_FOUND', 'Cultivar not found');
+    Object.assign(cultivar, input, { updatedAt: new Date().toISOString() });
+    this.persist();
+    return { ...cultivar };
+  }
+
+  async listPhenotypes(cultivarId?: string): Promise<Phenotype[]> {
+    const rows = cultivarId
+      ? this.state.phenotypes.filter((p) => p.cultivarId === cultivarId)
+      : this.state.phenotypes;
+    return [...rows].sort((a, b) => a.code.localeCompare(b.code));
+  }
+
+  async createPhenotype(input: CreatePhenotypeInput): Promise<Phenotype> {
+    const dup = this.state.phenotypes.find(
+      (p) => p.cultivarId === input.cultivarId && p.code.toLowerCase() === input.code.toLowerCase(),
+    );
+    if (dup) {
+      throw new RepositoryError(409, 'CONFLICT', 'Phenotype code already exists for this cultivar');
+    }
+    const now = new Date().toISOString();
+    const pheno: Phenotype = {
+      id: genId('ph'),
+      cultivarId: input.cultivarId,
+      code: input.code,
+      verdict: input.verdict ?? 'evaluating',
+      notes: input.notes ?? null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.state.phenotypes.push(pheno);
+    this.persist();
+    return pheno;
+  }
+
+  async updatePhenotype(id: string, input: UpdatePhenotypeInput): Promise<Phenotype> {
+    const pheno = this.state.phenotypes.find((p) => p.id === id);
+    if (!pheno) throw new RepositoryError(404, 'NOT_FOUND', 'Phenotype not found');
+    Object.assign(pheno, input, { updatedAt: new Date().toISOString() });
+    this.persist();
+    return { ...pheno };
+  }
+
+  async getPhenotypeComparison(
+    filter: PhenotypeComparisonFilter = {},
+  ): Promise<PhenotypeComparisonRow[]> {
+    const phenos = this.state.phenotypes.filter((p) => {
+      if (filter.cultivarId && p.cultivarId !== filter.cultivarId) return false;
+      if (filter.verdict && p.verdict !== filter.verdict) return false;
+      return true;
+    });
+
+    const filteredInstances = filter.runId
+      ? this.state.plants.filter((pl) => pl.runId === filter.runId)
+      : this.state.plants;
+
+    let rows = phenos
+      .map((pheno) => {
+        const cultivar = this.state.cultivars.find((c) => c.id === pheno.cultivarId);
+        if (!cultivar) return null;
+        return computePhenotypeRollup(
+          pheno,
+          cultivar,
+          filteredInstances,
+          this.state.evaluations,
+          this.state.photos,
+        );
+      })
+      .filter((r): r is PhenotypeComparisonRow => r !== null);
+
+    if (filter.runId) {
+      rows = rows.filter((r) => r.instanceCount > 0);
+    }
+
+    return rows.sort((a, b) => {
+      const cCmp = a.cultivar.name.localeCompare(b.cultivar.name);
+      return cCmp !== 0 ? cCmp : a.phenotype.code.localeCompare(b.phenotype.code);
+    });
+  }
+
+  // --- Plants & Lineage ---
+
+  async listPlants(filter: PlantFilter = {}): Promise<PlantSummary[]> {
+    let summaries = this.state.plants.map((p) => this.buildSummary(p));
+    if (filter.zoneId) summaries = summaries.filter((p) => p.zoneId === filter.zoneId);
+    if (filter.runId) summaries = summaries.filter((p) => p.runId === filter.runId);
+    if (filter.cultivarId) summaries = summaries.filter((p) => p.cultivarId === filter.cultivarId);
+    if (filter.phenotypeId) summaries = summaries.filter((p) => p.phenotypeId === filter.phenotypeId);
+    if (filter.stage) summaries = summaries.filter((p) => p.stage === filter.stage);
+    if (filter.role) summaries = summaries.filter((p) => p.role === filter.role);
+    if (filter.status) summaries = summaries.filter((p) => p.status === filter.status);
+    if (filter.search) {
+      const q = filter.search.toLowerCase();
+      summaries = summaries.filter(
+        (p) =>
+          p.displayName.toLowerCase().includes(q) ||
+          p.phenotypeCode.toLowerCase().includes(q) ||
+          p.cultivarName.toLowerCase().includes(q) ||
+          (p.activeTagCode?.toLowerCase().includes(q) ?? false),
+      );
+    }
+    return summaries.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  }
+
+  async getPlant(id: string): Promise<PlantSummary> {
+    const plant = this.state.plants.find((p) => p.id === id);
+    if (!plant) throw new RepositoryError(404, 'NOT_FOUND', 'Plant not found');
+    return this.buildSummary(plant);
+  }
+
+  async createPlant(input: CreatePlantInput): Promise<PlantSummary> {
+    const now = new Date().toISOString();
+    let generation = input.generation ?? 0;
+    if (input.parentInstanceId) {
+      const parent = this.state.plants.find((p) => p.id === input.parentInstanceId);
+      if (!parent) throw new RepositoryError(404, 'NOT_FOUND', 'Parent plant not found');
+      if (input.generation === undefined) generation = parent.generation + 1;
+    }
+
+    const plant: PlantInstance = {
+      id: genId('pl'),
+      phenotypeId: input.phenotypeId,
+      zoneId: input.zoneId,
+      runId: input.runId ?? null,
+      parentInstanceId: input.parentInstanceId ?? null,
+      displayName: input.displayName,
+      originType: input.originType ?? 'seed',
+      generation,
+      sex: input.sex ?? 'unknown',
+      role: input.role ?? 'hunt',
+      stage: input.stage ?? 'germination',
+      status: input.status ?? 'active',
+      notes: input.notes ?? null,
+      startedAt: input.startedAt ?? now,
+      rootedAt: input.rootedAt ?? null,
+      flippedAt: input.flippedAt ?? null,
+      harvestedAt: input.harvestedAt ?? null,
+      endedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this.state.plants.push(plant);
+
+    if (input.tagCode) {
+      await this.assignTag(input.tagCode, { plantInstanceId: plant.id, forceReassign: false });
+    } else {
+      this.persist();
+    }
+
+    return this.buildSummary(plant);
+  }
+
+  async updatePlant(id: string, input: UpdatePlantInput): Promise<PlantSummary> {
+    const plant = this.state.plants.find((p) => p.id === id);
+    if (!plant) throw new RepositoryError(404, 'NOT_FOUND', 'Plant not found');
+    const now = new Date().toISOString();
+
+    const milestones =
+      input.stage && input.stage !== plant.stage
+        ? deriveStageMilestones(plant, input.stage, now)
+        : {};
+
+    Object.assign(plant, milestones, input, { updatedAt: now });
+    if ((plant.status === 'culled' || plant.status === 'archived') && !plant.endedAt) {
+      plant.endedAt = now;
+    }
+    this.persist();
+    return this.buildSummary(plant);
+  }
+
+  async deletePlant(id: string): Promise<void> {
+    const idx = this.state.plants.findIndex((p) => p.id === id);
+    if (idx === -1) throw new RepositoryError(404, 'NOT_FOUND', 'Plant not found');
+    const hasChildren = this.state.plants.some((p) => p.parentInstanceId === id);
+    if (hasChildren) {
+      throw new RepositoryError(
+        409,
+        'LINEAGE_PROTECTED',
+        'Cannot delete a parent plant that has descendant clones. Mark it as culled or archived instead.',
+      );
+    }
+    this.state.plants.splice(idx, 1);
+    this.state.tagAssignments = this.state.tagAssignments.filter((a) => a.plantInstanceId !== id);
+    this.state.events = this.state.events.filter((e) => e.plantInstanceId !== id);
+    this.state.evaluations = this.state.evaluations.filter((e) => e.plantInstanceId !== id);
+    this.state.photos = this.state.photos.filter((p) => p.plantInstanceId !== id);
+    this.persist();
+  }
+
+  async takeClones(parentPlantId: string, input: TakeClonesInput): Promise<TakeClonesResult> {
+    const parent = this.state.plants.find((p) => p.id === parentPlantId);
+    if (!parent) throw new RepositoryError(404, 'NOT_FOUND', 'Parent plant not found');
+
+    const now = new Date().toISOString();
+    const occurredAt = input.occurredAt ?? now;
+    const childGeneration = parent.generation + 1;
+    const baseName = input.namePrefix ?? `${parent.displayName} Clone`;
+
+    const created: PlantInstance[] = Array.from({ length: input.count }, (_, idx) => ({
+      id: genId('pl'),
+      phenotypeId: parent.phenotypeId,
+      zoneId: input.zoneId,
+      runId: input.runId !== undefined ? input.runId : parent.runId,
+      parentInstanceId: parent.id,
+      displayName: input.count === 1 ? baseName : `${baseName} #${idx + 1}`,
+      originType: 'clone',
+      generation: childGeneration,
+      sex: parent.sex,
+      role: input.role ?? 'hunt',
+      stage: 'clone',
+      status: 'active',
+      notes: input.notes ?? null,
+      startedAt: occurredAt,
+      rootedAt: null,
+      flippedAt: null,
+      harvestedAt: null,
+      endedAt: null,
+      createdAt: now,
+      updatedAt: now,
+    }));
+
+    this.state.plants.push(...created);
+
+    const parentEvent: PlantEvent = {
+      id: genId('ev'),
+      plantInstanceId: parent.id,
+      eventType: 'clone_taken',
+      occurredAt,
+      feedPresetId: null,
+      feedPresetSnapshot: null,
+      fromZoneId: null,
+      toZoneId: input.zoneId,
+      fromStage: null,
+      toStage: null,
+      notes:
+        input.notes ??
+        `Took ${input.count} clone${input.count === 1 ? '' : 's'} (Gen ${childGeneration})`,
+      createdAt: now,
+    };
+    this.state.events.push(parentEvent);
+    this.persist();
+
+    return {
+      parentEvent,
+      clones: created.map((c) => this.buildSummary(c)),
+    };
+  }
+
+  async getPlantLineage(plantId: string): Promise<LineageTreeNode[]> {
+    const plant = this.state.plants.find((p) => p.id === plantId);
+    if (!plant) throw new RepositoryError(404, 'NOT_FOUND', 'Plant not found');
+    const family = this.state.plants
+      .filter((p) => p.phenotypeId === plant.phenotypeId)
+      .map((p) => this.buildSummary(p));
+    return buildLineageTree(family);
+  }
+
+  // --- QR Tags ---
+
+  async listTags(): Promise<QrTagWithAssignment[]> {
+    return [...this.state.tags]
+      .sort((a, b) => a.tagCode.localeCompare(b.tagCode))
+      .map((tag) => {
+        const matching = this.state.tagAssignments.filter((a) => a.tagId === tag.id);
+        const active = matching.find((a) => a.unassignedAt === null) ?? null;
+        const plant = active
+          ? this.state.plants.find((p) => p.id === active.plantInstanceId)
+          : undefined;
+        return {
+          tag,
+          activeAssignment: active,
+          activePlant: plant ? this.buildSummary(plant) : null,
+          historyCount: matching.length,
+        };
+      });
+  }
+
+  async batchCreateTags(input: BatchCreateTagsInput): Promise<QrTag[]> {
+    const now = new Date().toISOString();
+    const codes = Array.from({ length: input.count }, (_, idx) =>
+      formatTagCode(input.prefix, input.startNumber + idx, input.padLength),
+    );
+    const existingSet = new Set(this.state.tags.map((t) => t.tagCode));
+
+    for (const code of codes) {
+      if (!existingSet.has(code)) {
+        this.state.tags.push({
+          id: genId('tag'),
+          tagCode: code,
+          label: null,
+          createdAt: now,
+        });
+      }
+    }
+    this.persist();
+    return this.state.tags
+      .filter((t) => codes.includes(t.tagCode))
+      .sort((a, b) => a.tagCode.localeCompare(b.tagCode));
+  }
+
+  async resolveTag(rawTagCode: string): Promise<TagResolution> {
+    const tagCode = tagCodeSchema.parse(rawTagCode);
+    let tag = this.state.tags.find((t) => t.tagCode === tagCode);
+    if (!tag) {
+      tag = {
+        id: genId('tag'),
+        tagCode,
+        label: null,
+        createdAt: new Date().toISOString(),
+      };
+      this.state.tags.push(tag);
+      this.persist();
+    }
+
+    const history: TagAssignmentWithPlant[] = this.state.tagAssignments
+      .filter((a) => a.tagId === tag.id)
+      .sort((a, b) => Date.parse(b.assignedAt) - Date.parse(a.assignedAt))
+      .map((a) => {
+        const plant = this.state.plants.find((p) => p.id === a.plantInstanceId);
+        return {
+          ...a,
+          plantDisplayName: plant?.displayName ?? 'Archived Plant',
+          plantStatus: plant?.status ?? 'archived',
+        };
+      });
+
+    const active = history.find((a) => a.unassignedAt === null) ?? null;
+    const activePlant = active
+      ? this.state.plants.find((p) => p.id === active.plantInstanceId)
+      : undefined;
+
+    return {
+      tag,
+      status: active && activePlant ? 'assigned' : 'unassigned',
+      plant: activePlant ? this.buildSummary(activePlant) : null,
+      activeAssignment: active
+        ? {
+            id: active.id,
+            tagId: active.tagId,
+            tagCode: active.tagCode,
+            plantInstanceId: active.plantInstanceId,
+            assignedAt: active.assignedAt,
+            unassignedAt: active.unassignedAt,
+          }
+        : null,
+      history,
+    };
+  }
+
+  async assignTag(rawTagCode: string, input: AssignTagInput): Promise<TagResolution> {
+    const tagCode = tagCodeSchema.parse(rawTagCode);
+    const targetPlant = this.state.plants.find((p) => p.id === input.plantInstanceId);
+    if (!targetPlant) throw new RepositoryError(404, 'NOT_FOUND', 'Target plant not found');
+
+    const now = new Date().toISOString();
+    let tag = this.state.tags.find((t) => t.tagCode === tagCode);
+    if (!tag) {
+      tag = { id: genId('tag'), tagCode, label: null, createdAt: now };
+      this.state.tags.push(tag);
+    }
+
+    const active = this.state.tagAssignments.find(
+      (a) => a.tagId === tag.id && a.unassignedAt === null,
+    );
+
+    if (active) {
+      if (active.plantInstanceId === input.plantInstanceId) {
+        return this.resolveTag(tagCode);
+      }
+      if (!input.forceReassign) {
+        const owner = this.state.plants.find((p) => p.id === active.plantInstanceId);
+        throw new RepositoryError(
+          409,
+          'TAG_ALREADY_ASSIGNED',
+          `Tag ${tagCode} is currently assigned to ${owner?.displayName ?? 'another plant'}`,
+          {
+            currentPlantId: active.plantInstanceId,
+            currentPlantName: owner?.displayName ?? 'Unknown Plant',
+          },
+        );
+      }
+      active.unassignedAt = now;
+    }
+
+    this.state.tagAssignments.push({
+      id: genId('ta'),
+      tagId: tag.id,
+      tagCode: tag.tagCode,
+      plantInstanceId: input.plantInstanceId,
+      assignedAt: now,
+      unassignedAt: null,
+    });
+    this.persist();
+
+    return this.resolveTag(tagCode);
+  }
+
+  async releaseTag(rawTagCode: string): Promise<TagResolution> {
+    const tagCode = tagCodeSchema.parse(rawTagCode);
+    const tag = this.state.tags.find((t) => t.tagCode === tagCode);
+    if (tag) {
+      const now = new Date().toISOString();
+      for (const a of this.state.tagAssignments) {
+        if (a.tagId === tag.id && a.unassignedAt === null) {
+          a.unassignedAt = now;
+        }
+      }
+      this.persist();
+    }
+    return this.resolveTag(tagCode);
+  }
+
+  // --- Feed Presets ---
+
+  async listFeedPresets(includeArchived = false): Promise<FeedPreset[]> {
+    return this.state.feedPresets
+      .filter((fp) => includeArchived || !fp.isArchived)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async createFeedPreset(input: CreateFeedPresetInput): Promise<FeedPreset> {
+    const now = new Date().toISOString();
+    const preset: FeedPreset = {
+      id: genId('fp'),
+      name: input.name,
+      description: input.description ?? null,
+      targetPh: input.targetPh ?? null,
+      targetEc: input.targetEc ?? null,
+      targetPpm: input.targetPpm ?? null,
+      isArchived: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.state.feedPresets.push(preset);
+    this.persist();
+    return preset;
+  }
+
+  async updateFeedPreset(id: string, input: UpdateFeedPresetInput): Promise<FeedPreset> {
+    const preset = this.state.feedPresets.find((fp) => fp.id === id);
+    if (!preset) throw new RepositoryError(404, 'NOT_FOUND', 'Feed preset not found');
+    Object.assign(preset, input, { updatedAt: new Date().toISOString() });
+    this.persist();
+    return { ...preset };
+  }
+
+  async archiveFeedPreset(id: string): Promise<FeedPreset> {
+    return this.updateFeedPreset(id, { isArchived: true });
+  }
+
+  // --- Events ---
+
+  async listPlantEvents(plantId: string): Promise<PlantEvent[]> {
+    return this.state.events
+      .filter((e) => e.plantInstanceId === plantId)
+      .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt));
+  }
+
+  async createPlantEvent(input: CreatePlantEventInput): Promise<PlantEvent> {
+    const plant = this.state.plants.find((p) => p.id === input.plantInstanceId);
+    if (!plant) throw new RepositoryError(404, 'NOT_FOUND', 'Plant not found');
+
+    const now = new Date().toISOString();
+    const occurredAt = input.occurredAt ?? now;
+    const preset = input.feedPresetId
+      ? this.state.feedPresets.find((fp) => fp.id === input.feedPresetId)
+      : undefined;
+
+    const event: PlantEvent = {
+      id: genId('ev'),
+      plantInstanceId: plant.id,
+      eventType: input.eventType,
+      occurredAt,
+      feedPresetId: preset?.id ?? null,
+      feedPresetSnapshot: preset
+        ? {
+            id: preset.id,
+            name: preset.name,
+            description: preset.description,
+            targetPh: preset.targetPh,
+            targetEc: preset.targetEc,
+            targetPpm: preset.targetPpm,
+          }
+        : null,
+      fromZoneId: input.eventType === 'move_zone' ? plant.zoneId : null,
+      toZoneId: input.eventType === 'move_zone' ? (input.toZoneId ?? null) : null,
+      fromStage: input.eventType === 'stage_change' ? plant.stage : null,
+      toStage: input.eventType === 'stage_change' ? (input.toStage ?? null) : null,
+      notes: input.notes ?? null,
+      createdAt: now,
+    };
+
+    if (input.eventType === 'move_zone' && input.toZoneId) {
+      plant.zoneId = input.toZoneId;
+      plant.updatedAt = now;
+    }
+
+    if (input.eventType === 'stage_change' && input.toStage) {
+      const milestones = deriveStageMilestones(plant, input.toStage, occurredAt);
+      Object.assign(plant, milestones, { stage: input.toStage, updatedAt: now });
+    }
+
+    this.state.events.push(event);
+    this.persist();
+    return event;
+  }
+
+  async deletePlantEvent(eventId: string): Promise<void> {
+    const idx = this.state.events.findIndex((e) => e.id === eventId);
+    if (idx === -1) throw new RepositoryError(404, 'NOT_FOUND', 'Event not found');
+    this.state.events.splice(idx, 1);
+    this.persist();
+  }
+
+  async createZoneBatchEvent(input: ZoneBatchEventInput): Promise<PlantEvent[]> {
+    const now = new Date().toISOString();
+    const occurredAt = input.occurredAt ?? now;
+    const preset = input.feedPresetId
+      ? this.state.feedPresets.find((fp) => fp.id === input.feedPresetId)
+      : undefined;
+
+    const uniqueIds = Array.from(new Set(input.plantInstanceIds));
+    const matchingPlants = this.state.plants.filter(
+      (p) => p.zoneId === input.zoneId && uniqueIds.includes(p.id),
+    );
+    if (matchingPlants.length === 0) {
+      throw new RepositoryError(400, 'NO_MATCHING_PLANTS', 'No selected plants belong to this zone');
+    }
+
+    const created: PlantEvent[] = matchingPlants.map((p) => ({
+      id: genId('ev'),
+      plantInstanceId: p.id,
+      eventType: input.eventType,
+      occurredAt,
+      feedPresetId: preset?.id ?? null,
+      feedPresetSnapshot: preset
+        ? {
+            id: preset.id,
+            name: preset.name,
+            description: preset.description,
+            targetPh: preset.targetPh,
+            targetEc: preset.targetEc,
+            targetPpm: preset.targetPpm,
+          }
+        : null,
+      fromZoneId: null,
+      toZoneId: null,
+      fromStage: null,
+      toStage: null,
+      notes: input.notes ?? null,
+      createdAt: now,
+    }));
+
+    this.state.events.push(...created);
+    this.persist();
+    return created;
+  }
+
+  // --- Evaluations & Photos ---
+
+  async getPlantEvaluation(plantId: string): Promise<PhenoEvaluation | null> {
+    return this.state.evaluations.find((e) => e.plantInstanceId === plantId) ?? null;
+  }
+
+  async upsertPlantEvaluation(
+    plantId: string,
+    input: UpsertPhenoEvaluationInput,
+  ): Promise<PhenoEvaluation> {
+    const now = new Date().toISOString();
+    const existing = this.state.evaluations.find((e) => e.plantInstanceId === plantId);
+    if (existing) {
+      Object.assign(existing, input, { updatedAt: now });
+      this.persist();
+      return { ...existing };
+    }
+
+    const created: PhenoEvaluation = {
+      id: genId('eval'),
+      plantInstanceId: plantId,
+      rootingSpeed: input.rootingSpeed ?? null,
+      vigor: input.vigor ?? null,
+      structureStretch: input.structureStretch ?? null,
+      pestMoldResistance: input.pestMoldResistance ?? null,
+      dryYieldGrams: input.dryYieldGrams ?? null,
+      trichomesBagAppeal: input.trichomesBagAppeal ?? null,
+      aromaScore: input.aromaScore ?? null,
+      aromaTags: input.aromaTags ?? [],
+      smokeEffect: input.smokeEffect ?? null,
+      notes: input.notes ?? null,
+      evaluatedAt: now,
+      updatedAt: now,
+    };
+    this.state.evaluations.push(created);
+    this.persist();
+    return created;
+  }
+
+  async listPlantPhotos(plantId: string): Promise<PlantPhoto[]> {
+    return this.state.photos
+      .filter((p) => p.plantInstanceId === plantId)
+      .sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt));
+  }
+
+  async uploadPlantPhoto(payload: UploadPhotoPayload): Promise<PlantPhoto> {
+    const now = new Date().toISOString();
+    const dataUrl = await blobToDataUrl(payload.file);
+    const mime =
+      payload.file.type === 'image/png' || payload.file.type === 'image/jpeg'
+        ? payload.file.type
+        : 'image/webp';
+
+    const photo: PlantPhoto = {
+      id: genId('phimg'),
+      plantInstanceId: payload.metadata.plantInstanceId,
+      plantEventId: payload.metadata.plantEventId ?? null,
+      caption: payload.metadata.caption ?? null,
+      mimeType: mime,
+      width: payload.metadata.width ?? null,
+      height: payload.metadata.height ?? null,
+      sizeBytes: payload.file.size,
+      url: dataUrl,
+      capturedAt: payload.metadata.capturedAt ?? now,
+      createdAt: now,
+    };
+
+    this.state.photos.push(photo);
+    this.persist();
+    return photo;
+  }
+
+  async deletePlantPhoto(photoId: string): Promise<void> {
+    this.state.photos = this.state.photos.filter((p) => p.id !== photoId);
+    this.persist();
+  }
+}

@@ -1,0 +1,76 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #090d0b;
+  --color-surface: #111815;
+  --color-surface-elevated: #17211d;
+  --color-border-subtle: #23312b;
+  --color-fg: #ecfdf5;
+  --color-fg-muted: #94a89e;
+  --color-brand: #10b981;
+  --color-brand-strong: #059669;
+}
+
+:root {
+  color-scheme: dark;
+  accent-color: #10b981;
+}
+
+html,
+body {
+  background-color: var(--color-bg);
+  color: var(--color-fg);
+  min-height: 100dvh;
+}
+
+/* Native modal dialog scroll containment (modern-web-guidance: dialog) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(2, 6, 4, 0.78);
+  backdrop-filter: blur(4px);
+}
+
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Print layout for laminated QR pot-stake sheets */
+@media print {
+  :root {
+    color-scheme: light;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .qr-print-grid {
+    display: grid !important;
+    grid-template-columns: repeat(4, 1fr) !important;
+    gap: 10px !important;
+    padding: 0 !important;
+  }
+
+  .qr-print-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 1px dashed #666 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
