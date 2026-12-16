@@ -38,6 +38,7 @@ import {
   verdictTone,
 } from '../../components/ui/primitives';
 import { TakeClonesWizard } from './TakeClonesWizard';
+import { PhotoCaptureButton } from '../photos/PhotoCaptureButton';
 
 type ActiveActionPanel =
   | null
@@ -345,12 +346,7 @@ export function TagResolverPage() {
               Quick Note
             </Button>
 
-            <Button
-              variant="outline"
-              onClick={() => navigate(`/plants/${plant.id}?tab=evaluation`)}
-            >
-              Score / Photo
-            </Button>
+            <PhotoCaptureButton plantInstanceId={plant.id} label="Photo" />
           </div>
 
           {/* Expandable Action Sub-Panels */}

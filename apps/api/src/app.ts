@@ -8,6 +8,7 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { authRouter } from './modules/auth/auth.router.js';
 import { eventsRouter } from './modules/events/events.router.js';
 import { geneticsRouter } from './modules/genetics/genetics.router.js';
+import { photosRouter } from './modules/photos/photos.router.js';
 import { plantsRouter } from './modules/plants/plants.router.js';
 import { presetsRouter } from './modules/presets/presets.router.js';
 import { runsRouter } from './modules/runs/runs.router.js';
@@ -59,6 +60,7 @@ export function createApp(): Express {
   app.use('/api/tags', tagsRouter);
   app.use('/api/feed-presets', presetsRouter);
   app.use('/api/events', eventsRouter);
+  app.use('/api/photos', photosRouter);
 
   // 404 fallback for unknown API routes
   app.use('/api', (_req, res) => {
