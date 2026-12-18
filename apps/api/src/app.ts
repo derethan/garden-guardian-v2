@@ -1,8 +1,11 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
-import { getEnv } from './config/env.js';
+import { getEnv, shouldUseSecureCookies } from './config/env.js';
 import { requireAuth } from './middleware/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { authRouter } from './modules/auth/auth.router.js';
@@ -15,15 +18,29 @@ import { runsRouter } from './modules/runs/runs.router.js';
 import { spacesRouter } from './modules/spaces/spaces.router.js';
 import { tagsRouter } from './modules/tags/tags.router.js';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 export function createApp(): Express {
   const env = getEnv();
   const app = express();
+  const secureCookies = shouldUseSecureCookies();
 
   app.set('trust proxy', 1);
   app.use(
-    helmet({
-      crossOriginResourcePolicy: { policy: 'same-origin' },
-    }),
+    helmet(
+      secureCookies
+        ? {
+            crossOriginResourcePolicy: { policy: 'same-origin' },
+          }
+        : {
+            // Plain-HTTP LAN mode: avoid upgrade-insecure-requests & HTTPS-only origin headers
+            contentSecurityPolicy: false,
+            crossOriginOpenerPolicy: false,
+            originAgentCluster: false,
+            crossOriginResourcePolicy: { policy: 'same-origin' },
+          },
+    ),
   );
 
   const allowedOrigins = env.CORS_ORIGIN.split(',')
@@ -66,6 +83,22 @@ export function createApp(): Express {
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'NOT_FOUND', message: 'API route not found' });
   });
+
+  // Optionally serve the built Vite PWA directly for single-process LAN/self-hosting
+  if (env.SERVE_WEB_DIST === 'true') {
+    const webDistDir = path.resolve(__dirname, '..', '..', 'web', 'dist');
+    const indexHtml = path.join(webDistDir, 'index.html');
+    if (existsSync(indexHtml)) {
+      app.use(express.static(webDistDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(indexHtml);
+      });
+    } else {
+      console.warn(
+        `SERVE_WEB_DIST=true but ${indexHtml} was not found. Run "npm run build" first.`,
+      );
+    }
+  }
 
   app.use(errorHandler);
   return app;

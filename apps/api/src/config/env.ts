@@ -7,7 +7,13 @@ dotenv.config({ path: path.resolve(process.cwd(), '../../.env') });
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  HOST: z.string().default('0.0.0.0'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  SERVE_WEB_DIST: z.enum(['true', 'false']).default('false'),
+  COOKIE_SECURE: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.enum(['true', 'false']).optional(),
+  ),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   PUBLIC_APP_URL: z.string().url().default('https://gg.home.example'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
@@ -31,4 +37,12 @@ export function getEnv(): Env {
 
 export function resetEnvCache(): void {
   cachedEnv = null;
+}
+
+export function shouldUseSecureCookies(): boolean {
+  const env = getEnv();
+  if (env.COOKIE_SECURE !== undefined) {
+    return env.COOKIE_SECURE === 'true';
+  }
+  return env.NODE_ENV === 'production' && env.PUBLIC_APP_URL.startsWith('https://');
 }

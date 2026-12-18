@@ -12,6 +12,7 @@
     "dev:api": "npm run dev --workspace=apps/api",
     "dev:web": "npm run dev --workspace=apps/web",
     "build": "npm run build --workspace=packages/shared && npm run build --workspaces --if-present",
+    "start": "npm run start --workspace=apps/api",
     "build:demo": "npm run build --workspace=packages/shared && npm run build:demo --workspace=apps/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm test --workspaces --if-present",

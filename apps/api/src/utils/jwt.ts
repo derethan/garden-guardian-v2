@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { getEnv } from '../config/env.js';
+import { getEnv, shouldUseSecureCookies } from '../config/env.js';
 
 export const ACCESS_COOKIE_NAME = 'gg_access_token';
 export const REFRESH_COOKIE_NAME = 'gg_refresh_token';
@@ -62,11 +62,11 @@ export function hashRefreshToken(rawToken: string): string {
 }
 
 export function setAuthCookies(res: Response, accessToken: string, refreshToken: string): void {
-  const isProd = getEnv().NODE_ENV === 'production';
+  const isSecure = shouldUseSecureCookies();
 
   res.cookie(ACCESS_COOKIE_NAME, accessToken, {
     httpOnly: true,
-    secure: isProd,
+    secure: isSecure,
     sameSite: 'lax',
     path: '/',
     maxAge: ACCESS_TOKEN_TTL_SECONDS * 1000,
@@ -74,7 +74,7 @@ export function setAuthCookies(res: Response, accessToken: string, refreshToken:
 
   res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
     httpOnly: true,
-    secure: isProd,
+    secure: isSecure,
     sameSite: 'lax',
     path: '/api/auth',
     maxAge: REFRESH_TOKEN_TTL_MS,
@@ -82,18 +82,18 @@ export function setAuthCookies(res: Response, accessToken: string, refreshToken:
 }
 
 export function clearAuthCookies(res: Response): void {
-  const isProd = getEnv().NODE_ENV === 'production';
+  const isSecure = shouldUseSecureCookies();
 
   res.clearCookie(ACCESS_COOKIE_NAME, {
     httpOnly: true,
-    secure: isProd,
+    secure: isSecure,
     sameSite: 'lax',
     path: '/',
   });
 
   res.clearCookie(REFRESH_COOKIE_NAME, {
     httpOnly: true,
-    secure: isProd,
+    secure: isSecure,
     sameSite: 'lax',
     path: '/api/auth',
   });
