@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, FlaskConical, Plus } from 'lucide-react';
+import { Archive, FlaskConical, Pencil, Plus, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
+import type { FeedPreset } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import { Badge, Button, Card, Input, Textarea } from '../../components/ui/primitives';
@@ -15,33 +16,44 @@ export function FeedPresetsPage() {
     queryFn: () => repository.listFeedPresets(true),
   });
 
-  const [createOpen, setCreateOpen] = useState(false);
+  const [modal, setModal] = useState<{ open: boolean; editing: FeedPreset | null }>({
+    open: false,
+    editing: null,
+  });
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [targetPh, setTargetPh] = useState('');
   const [targetEc, setTargetEc] = useState('');
   const [targetPpm, setTargetPpm] = useState('');
 
-  const createMutation = useMutation({
-    mutationFn: () =>
-      repository.createFeedPreset({
+  function openModal(editing: FeedPreset | null) {
+    setName(editing?.name ?? '');
+    setDescription(editing?.description ?? '');
+    setTargetPh(editing?.targetPh != null ? String(editing.targetPh) : '');
+    setTargetEc(editing?.targetEc != null ? String(editing.targetEc) : '');
+    setTargetPpm(editing?.targetPpm != null ? String(editing.targetPpm) : '');
+    setModal({ open: true, editing });
+  }
+
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      const payload = {
         name: name.trim(),
         description: description.trim() || null,
         targetPh: targetPh ? Number(targetPh) : null,
         targetEc: targetEc ? Number(targetEc) : null,
         targetPpm: targetPpm ? Math.round(Number(targetPpm)) : null,
-      }),
-    onSuccess: () => {
-      setName('');
-      setDescription('');
-      setTargetPh('');
-      setTargetEc('');
-      setTargetPpm('');
-      setCreateOpen(false);
-      queryClient.invalidateQueries({ queryKey: ['feedPresets'] });
-      toast.success('Feed preset saved');
+      };
+      return modal.editing
+        ? repository.updateFeedPreset(modal.editing.id, payload)
+        : repository.createFeedPreset(payload);
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to create preset'),
+    onSuccess: () => {
+      setModal({ open: false, editing: null });
+      queryClient.invalidateQueries({ queryKey: ['feedPresets'] });
+      toast.success(modal.editing ? 'Feed preset updated' : 'Feed preset saved');
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to save preset'),
   });
 
   const archiveMutation = useMutation({
@@ -49,6 +61,14 @@ export function FeedPresetsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['feedPresets'] });
       toast.success('Preset archived (past feed logs remain preserved)');
+    },
+  });
+
+  const restoreMutation = useMutation({
+    mutationFn: (id: string) => repository.updateFeedPreset(id, { isArchived: false }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['feedPresets'] });
+      toast.success('Preset restored');
     },
   });
 
@@ -64,7 +84,7 @@ export function FeedPresetsPage() {
             1-tap nutrient recipes selectable during QR Quick-Actions and Zone Batch Feeds
           </p>
         </div>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
+        <Button size="sm" onClick={() => openModal(null)}>
           <Plus className="h-4 w-4" />
           New Preset
         </Button>
@@ -79,14 +99,24 @@ export function FeedPresetsPage() {
                   <FlaskConical className="h-4 w-4 text-emerald-400" />
                   <h2 className="font-semibold text-fg">{preset.name}</h2>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => archiveMutation.mutate(preset.id)}
-                  className="rounded-lg p-1.5 text-fg-muted hover:bg-surface-elevated hover:text-rose-300 cursor-pointer"
-                  aria-label={`Archive ${preset.name}`}
-                >
-                  <Archive className="h-4 w-4" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => openModal(preset)}
+                    className="rounded-lg p-1.5 text-fg-muted hover:bg-surface-elevated hover:text-fg cursor-pointer"
+                    aria-label={`Edit ${preset.name}`}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => archiveMutation.mutate(preset.id)}
+                    className="rounded-lg p-1.5 text-fg-muted hover:bg-surface-elevated hover:text-rose-300 cursor-pointer"
+                    aria-label={`Archive ${preset.name}`}
+                  >
+                    <Archive className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
               {preset.description ? (
                 <p className="text-xs text-fg-muted">{preset.description}</p>
@@ -113,7 +143,15 @@ export function FeedPresetsPage() {
                 className="flex items-center justify-between rounded-xl border border-border-subtle bg-surface/50 px-3.5 py-2 text-xs text-fg-muted"
               >
                 <span>{p.name}</span>
-                <Badge>Archived</Badge>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="min-h-7 px-2 text-xs text-emerald-300"
+                  onClick={() => restoreMutation.mutate(p.id)}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Restore
+                </Button>
               </div>
             ))}
           </div>
@@ -121,9 +159,9 @@ export function FeedPresetsPage() {
       ) : null}
 
       <ModalDialog
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title="New Feed Preset"
+        open={modal.open}
+        onClose={() => setModal({ open: false, editing: null })}
+        title={modal.editing ? `Edit Preset — ${modal.editing.name}` : 'New Feed Preset'}
         variant="center"
       >
         <div className="space-y-3">
@@ -177,10 +215,10 @@ export function FeedPresetsPage() {
           </div>
           <Button
             className="w-full"
-            disabled={!name.trim() || createMutation.isPending}
-            onClick={() => createMutation.mutate()}
+            disabled={!name.trim() || saveMutation.isPending}
+            onClick={() => saveMutation.mutate()}
           >
-            Save Feed Preset
+            {modal.editing ? 'Save Changes' : 'Save Feed Preset'}
           </Button>
         </div>
       </ModalDialog>

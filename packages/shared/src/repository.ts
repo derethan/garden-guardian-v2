@@ -1,7 +1,12 @@
 import type {
+  AdminCreateUserInput,
+  AdminResetPasswordInput,
+  AdminUpdateUserInput,
+  AdminUserSummary,
   AssignTagInput,
   AuthUser,
   BatchCreateTagsInput,
+  ChangePasswordInput,
   CreateCultivarInput,
   CreateFeedPresetInput,
   CreateGrowRunInput,
@@ -13,6 +18,7 @@ import type {
   Cultivar,
   FeedPreset,
   GrowRun,
+  HouseholdSummary,
   LineageTreeNode,
   LoginInput,
   PhenoEvaluation,
@@ -33,11 +39,16 @@ import type {
   UpdateFeedPresetInput,
   UpdateGrowRunInput,
   UpdatePhenotypeInput,
+  UpdatePlantEventInput,
   UpdatePlantInput,
+  UpdatePlantPhotoInput,
+  UpdateProfileInput,
+  UpdateQrTagInput,
   UpdateSpaceInput,
   UpdateZoneInput,
   UploadPlantPhotoMetadata,
   UpsertPhenoEvaluationInput,
+  UserSession,
   Zone,
   ZoneBatchEventInput,
   ZoneWithStats,
@@ -50,33 +61,51 @@ export interface UploadPhotoPayload {
 }
 
 export interface DataRepository {
-  // Auth
+  // Auth & Self-Service Account
   getSession(): Promise<AuthUser | null>;
   login(input: LoginInput): Promise<AuthUser>;
   logout(): Promise<void>;
+  updateProfile(input: UpdateProfileInput): Promise<AuthUser>;
+  changePassword(input: ChangePasswordInput): Promise<void>;
+  listSessions(): Promise<UserSession[]>;
+  revokeSession(sessionId: string): Promise<void>;
+  revokeAllOtherSessions(): Promise<void>;
+
+  // Admin User & Household Management
+  adminListUsers(): Promise<AdminUserSummary[]>;
+  adminListHouseholds(): Promise<HouseholdSummary[]>;
+  adminCreateUser(input: AdminCreateUserInput): Promise<AdminUserSummary>;
+  adminUpdateUser(id: string, input: AdminUpdateUserInput): Promise<AdminUserSummary>;
+  adminResetUserPassword(id: string, input: AdminResetPasswordInput): Promise<void>;
+  adminDeleteUser(id: string): Promise<void>;
 
   // Spaces & Zones
   listSpaces(): Promise<Space[]>;
   createSpace(input: CreateSpaceInput): Promise<Space>;
   updateSpace(id: string, input: UpdateSpaceInput): Promise<Space>;
+  deleteSpace(id: string): Promise<void>;
 
   listZones(spaceId?: string): Promise<ZoneWithStats[]>;
   createZone(input: CreateZoneInput): Promise<Zone>;
   updateZone(id: string, input: UpdateZoneInput): Promise<Zone>;
+  deleteZone(id: string): Promise<void>;
 
   // Grow Runs
   listGrowRuns(): Promise<GrowRun[]>;
   createGrowRun(input: CreateGrowRunInput): Promise<GrowRun>;
   updateGrowRun(id: string, input: UpdateGrowRunInput): Promise<GrowRun>;
+  deleteGrowRun(id: string): Promise<void>;
 
   // Cultivars & Phenotypes
   listCultivars(): Promise<Cultivar[]>;
   createCultivar(input: CreateCultivarInput): Promise<Cultivar>;
   updateCultivar(id: string, input: UpdateCultivarInput): Promise<Cultivar>;
+  deleteCultivar(id: string): Promise<void>;
 
   listPhenotypes(cultivarId?: string): Promise<Phenotype[]>;
   createPhenotype(input: CreatePhenotypeInput): Promise<Phenotype>;
   updatePhenotype(id: string, input: UpdatePhenotypeInput): Promise<Phenotype>;
+  deletePhenotype(id: string): Promise<void>;
   getPhenotypeComparison(filter?: PhenotypeComparisonFilter): Promise<PhenotypeComparisonRow[]>;
 
   // Plants & Lineage
@@ -91,6 +120,8 @@ export interface DataRepository {
   // QR Tags
   listTags(): Promise<QrTagWithAssignment[]>;
   batchCreateTags(input: BatchCreateTagsInput): Promise<QrTag[]>;
+  updateTag(id: string, input: UpdateQrTagInput): Promise<QrTag>;
+  deleteTag(id: string): Promise<void>;
   resolveTag(tagCode: string): Promise<TagResolution>;
   assignTag(tagCode: string, input: AssignTagInput): Promise<TagResolution>;
   releaseTag(tagCode: string): Promise<TagResolution>;
@@ -104,6 +135,7 @@ export interface DataRepository {
   // Events
   listPlantEvents(plantId: string): Promise<PlantEvent[]>;
   createPlantEvent(input: CreatePlantEventInput): Promise<PlantEvent>;
+  updatePlantEvent(eventId: string, input: UpdatePlantEventInput): Promise<PlantEvent>;
   deletePlantEvent(eventId: string): Promise<void>;
   createZoneBatchEvent(input: ZoneBatchEventInput): Promise<PlantEvent[]>;
 
@@ -113,8 +145,10 @@ export interface DataRepository {
     plantId: string,
     input: UpsertPhenoEvaluationInput,
   ): Promise<PhenoEvaluation>;
+  deletePlantEvaluation(plantId: string): Promise<void>;
 
   listPlantPhotos(plantId: string): Promise<PlantPhoto[]>;
   uploadPlantPhoto(payload: UploadPhotoPayload): Promise<PlantPhoto>;
+  updatePlantPhoto(photoId: string, input: UpdatePlantPhotoInput): Promise<PlantPhoto>;
   deletePlantPhoto(photoId: string): Promise<void>;
 }

@@ -572,6 +572,20 @@ plantsRouter.put(
   }),
 );
 
+plantsRouter.delete(
+  '/:id/evaluation',
+  asyncHandler(async (req, res) => {
+    const userId = getAuthUserId(req);
+    const id = String(req.params.id);
+    const db = getDb();
+
+    await db
+      .delete(phenoEvaluations)
+      .where(and(eq(phenoEvaluations.plantInstanceId, id), eq(phenoEvaluations.userId, userId)));
+    res.status(204).end();
+  }),
+);
+
 plantsRouter.get(
   '/:id/photos',
   asyncHandler(async (req, res) => {

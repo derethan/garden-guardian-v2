@@ -194,6 +194,55 @@ geneticsRouter.patch(
   }),
 );
 
+geneticsRouter.delete(
+  '/cultivars/:id',
+  asyncHandler(async (req, res) => {
+    const userId = getAuthUserId(req);
+    const id = String(req.params.id);
+    const db = getDb();
+
+    const existing = await db
+      .select({ id: cultivars.id })
+      .from(cultivars)
+      .where(and(eq(cultivars.id, id), eq(cultivars.userId, userId)))
+      .limit(1);
+    if (!existing[0]) {
+      throw new AppError(404, 'NOT_FOUND', 'Cultivar not found');
+    }
+
+    const linkedPhenos = await db
+      .select({ id: phenotypes.id })
+      .from(phenotypes)
+      .where(and(eq(phenotypes.cultivarId, id), eq(phenotypes.userId, userId)));
+
+    if (linkedPhenos.length > 0) {
+      const linkedPlants = await db
+        .select({ id: plantInstances.id })
+        .from(plantInstances)
+        .where(
+          and(
+            eq(plantInstances.userId, userId),
+            inArray(
+              plantInstances.phenotypeId,
+              linkedPhenos.map((p) => p.id),
+            ),
+          ),
+        )
+        .limit(1);
+      if (linkedPlants[0]) {
+        throw new AppError(
+          409,
+          'CULTIVAR_HAS_PLANTS',
+          'Cannot delete a cultivar while plants reference its phenotypes.',
+        );
+      }
+    }
+
+    await db.delete(cultivars).where(and(eq(cultivars.id, id), eq(cultivars.userId, userId)));
+    res.status(204).end();
+  }),
+);
+
 geneticsRouter.get(
   '/phenotypes',
   asyncHandler(async (req, res) => {
@@ -366,5 +415,39 @@ geneticsRouter.patch(
 
     const refreshed = await db.select().from(phenotypes).where(eq(phenotypes.id, id)).limit(1);
     res.json(serializePhenotype(refreshed[0]!));
+  }),
+);
+
+geneticsRouter.delete(
+  '/phenotypes/:id',
+  asyncHandler(async (req, res) => {
+    const userId = getAuthUserId(req);
+    const id = String(req.params.id);
+    const db = getDb();
+
+    const existing = await db
+      .select({ id: phenotypes.id })
+      .from(phenotypes)
+      .where(and(eq(phenotypes.id, id), eq(phenotypes.userId, userId)))
+      .limit(1);
+    if (!existing[0]) {
+      throw new AppError(404, 'NOT_FOUND', 'Phenotype not found');
+    }
+
+    const linkedPlants = await db
+      .select({ id: plantInstances.id })
+      .from(plantInstances)
+      .where(and(eq(plantInstances.phenotypeId, id), eq(plantInstances.userId, userId)))
+      .limit(1);
+    if (linkedPlants[0]) {
+      throw new AppError(
+        409,
+        'PHENOTYPE_HAS_PLANTS',
+        'Cannot delete a phenotype while plant instances reference it.',
+      );
+    }
+
+    await db.delete(phenotypes).where(and(eq(phenotypes.id, id), eq(phenotypes.userId, userId)));
+    res.status(204).end();
   }),
 );

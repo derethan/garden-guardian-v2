@@ -7,8 +7,10 @@ import {
   LogOut,
   QrCode,
   RotateCcw,
+  Shield,
   Sprout,
   Tag,
+  User,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useRepository } from '../../data/RepositoryContext';
@@ -19,6 +21,7 @@ import { QrScannerModal } from '../../features/qr-tags/QrScannerModal';
 export function AppShell() {
   const {
     mode,
+    user,
     isDemoOnlyBuild,
     demoDataset,
     switchDemoDataset,
@@ -128,19 +131,37 @@ export function AppShell() {
             <span className="font-bold tracking-tight text-fg">Garden Guardian</span>
           </Link>
 
-          <nav className="hidden items-center gap-1 sm:flex">
+          <nav className="hidden items-center gap-1 md:flex">
             <TopNavItem to="/" label="Zones" end />
             <TopNavItem to="/plants" label="Plants" />
             <TopNavItem to="/compare" label="Compare" />
+            <TopNavItem to="/manage" label="Library" />
             <TopNavItem to="/presets" label="Presets" />
             <TopNavItem to="/tags" label="QR Tags" />
+            {user?.role === 'admin' ? <TopNavItem to="/admin/users" label="Users" /> : null}
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <Button size="sm" onClick={() => setScannerOpen(true)}>
               <QrCode className="h-4 w-4" />
               <span className="hidden sm:inline">Scan QR</span>
             </Button>
+            {user?.role === 'admin' ? (
+              <Link
+                to="/admin/users"
+                aria-label="Admin Users"
+                className="flex h-9 w-9 items-center justify-center rounded-xl text-violet-300 hover:bg-surface-elevated md:hidden"
+              >
+                <Shield className="h-4 w-4" />
+              </Link>
+            ) : null}
+            <Link
+              to="/account"
+              aria-label="Account Settings"
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-fg-muted hover:bg-surface-elevated hover:text-fg"
+            >
+              <User className="h-4 w-4" />
+            </Link>
             {mode === 'api' ? (
               <Button
                 size="icon"

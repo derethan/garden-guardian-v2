@@ -22,10 +22,46 @@ export const users = mysqlTable(
     email: varchar('email', { length: 255 }).notNull(),
     passwordHash: varchar('password_hash', { length: 255 }).notNull(),
     displayName: varchar('display_name', { length: 120 }).notNull(),
+    role: varchar('role', { length: 20 }).notNull().default('user'),
+    isActive: boolean('is_active').notNull().default(true),
+    lastLoginAt: datetime('last_login_at', { fsp: 3 }),
     createdAt: datetime('created_at', { fsp: 3 }).notNull(),
     updatedAt: datetime('updated_at', { fsp: 3 }).notNull(),
   },
   (table) => [uniqueIndex('uq_users_email').on(table.email)],
+);
+
+export const households = mysqlTable(
+  'households',
+  {
+    id: varchar('id', { length: 36 }).primaryKey(),
+    name: varchar('name', { length: 120 }).notNull(),
+    ownerUserId: varchar('owner_user_id', { length: 36 })
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: datetime('created_at', { fsp: 3 }).notNull(),
+    updatedAt: datetime('updated_at', { fsp: 3 }).notNull(),
+  },
+  (table) => [uniqueIndex('uq_households_owner').on(table.ownerUserId)],
+);
+
+export const householdMembers = mysqlTable(
+  'household_members',
+  {
+    id: varchar('id', { length: 36 }).primaryKey(),
+    householdId: varchar('household_id', { length: 36 })
+      .notNull()
+      .references(() => households.id, { onDelete: 'cascade' }),
+    userId: varchar('user_id', { length: 36 })
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    memberRole: varchar('member_role', { length: 20 }).notNull().default('member'),
+    createdAt: datetime('created_at', { fsp: 3 }).notNull(),
+  },
+  (table) => [
+    uniqueIndex('uq_household_members_user').on(table.userId),
+    index('idx_household_members_household').on(table.householdId),
+  ],
 );
 
 export const refreshTokens = mysqlTable(

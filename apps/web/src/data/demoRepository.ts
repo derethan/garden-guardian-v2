@@ -4,9 +4,14 @@ import {
   deriveStageMilestones,
   formatTagCode,
   tagCodeSchema,
+  type AdminCreateUserInput,
+  type AdminResetPasswordInput,
+  type AdminUpdateUserInput,
+  type AdminUserSummary,
   type AssignTagInput,
   type AuthUser,
   type BatchCreateTagsInput,
+  type ChangePasswordInput,
   type CreateCultivarInput,
   type CreateFeedPresetInput,
   type CreateGrowRunInput,
@@ -19,6 +24,7 @@ import {
   type DataRepository,
   type FeedPreset,
   type GrowRun,
+  type HouseholdSummary,
   type LineageTreeNode,
   type LoginInput,
   type PhenoEvaluation,
@@ -41,11 +47,16 @@ import {
   type UpdateFeedPresetInput,
   type UpdateGrowRunInput,
   type UpdatePhenotypeInput,
+  type UpdatePlantEventInput,
   type UpdatePlantInput,
+  type UpdatePlantPhotoInput,
+  type UpdateProfileInput,
+  type UpdateQrTagInput,
   type UpdateSpaceInput,
   type UpdateZoneInput,
   type UploadPhotoPayload,
   type UpsertPhenoEvaluationInput,
+  type UserSession,
   type Zone,
   type ZoneBatchEventInput,
   type ZoneWithStats,
@@ -81,6 +92,11 @@ const DEMO_USER: AuthUser = {
   id: 'demo-user',
   email: 'demo@gg.home.example',
   displayName: 'Portfolio Demo',
+  role: 'admin',
+  isActive: true,
+  householdId: 'demo-household',
+  householdName: 'Demo Household Grow',
+  lastLoginAt: new Date().toISOString(),
 };
 
 function genId(prefix: string): string {
@@ -123,6 +139,28 @@ export class DemoRepository implements DataRepository {
   private storage: KeyValueStorage;
   private dataset: DemoDatasetKey;
   private state: DemoState;
+  private demoProfile: AuthUser = { ...DEMO_USER };
+  private demoUsers: AdminUserSummary[] = [
+    {
+      ...DEMO_USER,
+      createdAt: new Date(Date.now() - 90 * 86_400_000).toISOString(),
+      plantCount: 8,
+      spaceCount: 1,
+    },
+    {
+      id: 'demo-partner',
+      email: 'partner@gg.home.example',
+      displayName: 'Household Partner',
+      role: 'user',
+      isActive: true,
+      householdId: 'demo-household',
+      householdName: 'Demo Household Grow',
+      lastLoginAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+      createdAt: new Date(Date.now() - 30 * 86_400_000).toISOString(),
+      plantCount: 0,
+      spaceCount: 0,
+    },
+  ];
 
   constructor(dataset: DemoDatasetKey = 'cannabis', storage?: KeyValueStorage) {
     this.dataset = dataset;
@@ -204,15 +242,95 @@ export class DemoRepository implements DataRepository {
   // --- Auth ---
 
   async getSession(): Promise<AuthUser | null> {
-    return DEMO_USER;
+    return { ...this.demoProfile };
   }
 
   async login(_input: LoginInput): Promise<AuthUser> {
-    return DEMO_USER;
+    return { ...this.demoProfile };
   }
 
   async logout(): Promise<void> {
     // No-op in Demo Mode
+  }
+
+  async updateProfile(input: UpdateProfileInput): Promise<AuthUser> {
+    if (input.displayName) this.demoProfile.displayName = input.displayName;
+    if (input.email) this.demoProfile.email = input.email;
+    return { ...this.demoProfile };
+  }
+
+  async changePassword(_input: ChangePasswordInput): Promise<void> {
+    // No-op in Demo Mode
+  }
+
+  async listSessions(): Promise<UserSession[]> {
+    return [
+      {
+        id: 'demo-session-current',
+        userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : 'Demo Browser',
+        createdAt: new Date(Date.now() - 3_600_000).toISOString(),
+        expiresAt: new Date(Date.now() + 60 * 86_400_000).toISOString(),
+        isCurrent: true,
+      },
+    ];
+  }
+
+  async revokeSession(_sessionId: string): Promise<void> {}
+
+  async revokeAllOtherSessions(): Promise<void> {}
+
+  async adminListUsers(): Promise<AdminUserSummary[]> {
+    return this.demoUsers.map((u) => ({ ...u }));
+  }
+
+  async adminListHouseholds(): Promise<HouseholdSummary[]> {
+    return [
+      {
+        id: 'demo-household',
+        name: 'Demo Household Grow',
+        ownerUserId: 'demo-user',
+        memberCount: this.demoUsers.filter((u) => u.householdId === 'demo-household').length,
+      },
+    ];
+  }
+
+  async adminCreateUser(input: AdminCreateUserInput): Promise<AdminUserSummary> {
+    const now = new Date().toISOString();
+    const created: AdminUserSummary = {
+      id: genId('usr'),
+      email: input.email.trim().toLowerCase(),
+      displayName: input.displayName,
+      role: input.role ?? 'user',
+      isActive: true,
+      householdId: input.householdId ?? null,
+      householdName: input.householdId === 'demo-household' ? 'Demo Household Grow' : `${input.displayName}'s Grow`,
+      lastLoginAt: null,
+      createdAt: now,
+      plantCount: 0,
+      spaceCount: input.householdId ? 0 : 1,
+    };
+    this.demoUsers.push(created);
+    return { ...created };
+  }
+
+  async adminUpdateUser(id: string, input: AdminUpdateUserInput): Promise<AdminUserSummary> {
+    const user = this.demoUsers.find((u) => u.id === id);
+    if (!user) throw new RepositoryError(404, 'NOT_FOUND', 'User not found');
+    Object.assign(user, input);
+    if (input.householdId !== undefined) {
+      user.householdName =
+        input.householdId === 'demo-household' ? 'Demo Household Grow' : `${user.displayName}'s Grow`;
+    }
+    return { ...user };
+  }
+
+  async adminResetUserPassword(_id: string, _input: AdminResetPasswordInput): Promise<void> {}
+
+  async adminDeleteUser(id: string): Promise<void> {
+    if (id === this.demoProfile.id) {
+      throw new RepositoryError(400, 'SELF_LOCKOUT', 'You cannot delete your own account');
+    }
+    this.demoUsers = this.demoUsers.filter((u) => u.id !== id);
   }
 
   // --- Spaces & Zones ---
@@ -242,6 +360,14 @@ export class DemoRepository implements DataRepository {
     Object.assign(space, input, { updatedAt: new Date().toISOString() });
     this.persist();
     return { ...space };
+  }
+
+  async deleteSpace(id: string): Promise<void> {
+    if (this.state.zones.some((z) => z.spaceId === id)) {
+      throw new RepositoryError(409, 'SPACE_HAS_ZONES', 'Cannot delete a space that still has zones.');
+    }
+    this.state.spaces = this.state.spaces.filter((s) => s.id !== id);
+    this.persist();
   }
 
   async listZones(spaceId?: string): Promise<ZoneWithStats[]> {
@@ -301,6 +427,14 @@ export class DemoRepository implements DataRepository {
     return { ...zone };
   }
 
+  async deleteZone(id: string): Promise<void> {
+    if (this.state.plants.some((p) => p.zoneId === id)) {
+      throw new RepositoryError(409, 'ZONE_HAS_PLANTS', 'Cannot delete a zone that still contains plants.');
+    }
+    this.state.zones = this.state.zones.filter((z) => z.id !== id);
+    this.persist();
+  }
+
   // --- Grow Runs ---
 
   async listGrowRuns(): Promise<GrowRun[]> {
@@ -332,6 +466,14 @@ export class DemoRepository implements DataRepository {
     return { ...run };
   }
 
+  async deleteGrowRun(id: string): Promise<void> {
+    this.state.growRuns = this.state.growRuns.filter((r) => r.id !== id);
+    for (const p of this.state.plants) {
+      if (p.runId === id) p.runId = null;
+    }
+    this.persist();
+  }
+
   // --- Cultivars & Phenotypes ---
 
   async listCultivars(): Promise<Cultivar[]> {
@@ -360,6 +502,16 @@ export class DemoRepository implements DataRepository {
     Object.assign(cultivar, input, { updatedAt: new Date().toISOString() });
     this.persist();
     return { ...cultivar };
+  }
+
+  async deleteCultivar(id: string): Promise<void> {
+    const phenoIds = new Set(this.state.phenotypes.filter((p) => p.cultivarId === id).map((p) => p.id));
+    if (this.state.plants.some((pl) => phenoIds.has(pl.phenotypeId))) {
+      throw new RepositoryError(409, 'CULTIVAR_HAS_PLANTS', 'Cannot delete a cultivar while plants reference its phenotypes.');
+    }
+    this.state.phenotypes = this.state.phenotypes.filter((p) => p.cultivarId !== id);
+    this.state.cultivars = this.state.cultivars.filter((c) => c.id !== id);
+    this.persist();
   }
 
   async listPhenotypes(cultivarId?: string): Promise<Phenotype[]> {
@@ -397,6 +549,14 @@ export class DemoRepository implements DataRepository {
     Object.assign(pheno, input, { updatedAt: new Date().toISOString() });
     this.persist();
     return { ...pheno };
+  }
+
+  async deletePhenotype(id: string): Promise<void> {
+    if (this.state.plants.some((p) => p.phenotypeId === id)) {
+      throw new RepositoryError(409, 'PHENOTYPE_HAS_PLANTS', 'Cannot delete a phenotype while plants reference it.');
+    }
+    this.state.phenotypes = this.state.phenotypes.filter((p) => p.id !== id);
+    this.persist();
   }
 
   async getPhenotypeComparison(
@@ -657,6 +817,24 @@ export class DemoRepository implements DataRepository {
       .sort((a, b) => a.tagCode.localeCompare(b.tagCode));
   }
 
+  async updateTag(id: string, input: UpdateQrTagInput): Promise<QrTag> {
+    const tag = this.state.tags.find((t) => t.id === id);
+    if (!tag) throw new RepositoryError(404, 'NOT_FOUND', 'QR tag not found');
+    if (input.tagCode !== undefined) tag.tagCode = tagCodeSchema.parse(input.tagCode);
+    if (input.label !== undefined) tag.label = input.label;
+    this.persist();
+    return { ...tag };
+  }
+
+  async deleteTag(id: string): Promise<void> {
+    if (this.state.tagAssignments.some((a) => a.tagId === id && a.unassignedAt === null)) {
+      throw new RepositoryError(409, 'TAG_CURRENTLY_ASSIGNED', 'Release the QR tag before deleting.');
+    }
+    this.state.tagAssignments = this.state.tagAssignments.filter((a) => a.tagId !== id);
+    this.state.tags = this.state.tags.filter((t) => t.id !== id);
+    this.persist();
+  }
+
   async resolveTag(rawTagCode: string): Promise<TagResolution> {
     const tagCode = tagCodeSchema.parse(rawTagCode);
     let tag = this.state.tags.find((t) => t.tagCode === tagCode);
@@ -864,6 +1042,15 @@ export class DemoRepository implements DataRepository {
     return event;
   }
 
+  async updatePlantEvent(eventId: string, input: UpdatePlantEventInput): Promise<PlantEvent> {
+    const ev = this.state.events.find((e) => e.id === eventId);
+    if (!ev) throw new RepositoryError(404, 'NOT_FOUND', 'Event not found');
+    if (input.notes !== undefined) ev.notes = input.notes;
+    if (input.occurredAt !== undefined) ev.occurredAt = input.occurredAt;
+    this.persist();
+    return { ...ev };
+  }
+
   async deletePlantEvent(eventId: string): Promise<void> {
     const idx = this.state.events.findIndex((e) => e.id === eventId);
     if (idx === -1) throw new RepositoryError(404, 'NOT_FOUND', 'Event not found');
@@ -954,6 +1141,11 @@ export class DemoRepository implements DataRepository {
     return created;
   }
 
+  async deletePlantEvaluation(plantId: string): Promise<void> {
+    this.state.evaluations = this.state.evaluations.filter((e) => e.plantInstanceId !== plantId);
+    this.persist();
+  }
+
   async listPlantPhotos(plantId: string): Promise<PlantPhoto[]> {
     return this.state.photos
       .filter((p) => p.plantInstanceId === plantId)
@@ -985,6 +1177,14 @@ export class DemoRepository implements DataRepository {
     this.state.photos.push(photo);
     this.persist();
     return photo;
+  }
+
+  async updatePlantPhoto(photoId: string, input: UpdatePlantPhotoInput): Promise<PlantPhoto> {
+    const photo = this.state.photos.find((p) => p.id === photoId);
+    if (!photo) throw new RepositoryError(404, 'NOT_FOUND', 'Photo not found');
+    photo.caption = input.caption;
+    this.persist();
+    return { ...photo };
   }
 
   async deletePlantPhoto(photoId: string): Promise<void> {

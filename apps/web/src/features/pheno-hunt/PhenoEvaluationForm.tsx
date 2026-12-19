@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Award, Plus, Save, Star } from 'lucide-react';
+import { Award, Plus, Save, Star, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   BOTANICAL_AROMA_TAGS,
@@ -119,6 +119,25 @@ export function PhenoEvaluationForm({ plant }: PhenoEvaluationFormProps) {
       queryClient.invalidateQueries({ queryKey: ['plants'] });
       queryClient.invalidateQueries({ queryKey: ['phenoComparison'] });
       toast.success(`Phenotype ${plant.phenotypeCode} marked as ${verdict}`);
+    },
+  });
+
+  const clearEvalMutation = useMutation({
+    mutationFn: () => repository.deletePlantEvaluation(plant.id),
+    onSuccess: () => {
+      setRootingSpeed(null);
+      setVigor(null);
+      setStructureStretch(null);
+      setPestMoldResistance(null);
+      setDryYieldGrams('');
+      setTrichomesBagAppeal(null);
+      setAromaScore(null);
+      setAromaTags([]);
+      setSmokeEffect(null);
+      setNotes('');
+      queryClient.invalidateQueries({ queryKey: ['evaluation', plant.id] });
+      queryClient.invalidateQueries({ queryKey: ['phenoComparison'] });
+      toast.success('Evaluation cleared');
     },
   });
 
@@ -286,7 +305,25 @@ export function PhenoEvaluationForm({ plant }: PhenoEvaluationFormProps) {
         </div>
 
         <div className="flex items-center justify-between pt-1">
-          <Badge tone={verdictTone(plant.phenotypeVerdict)}>{plant.phenotypeVerdict}</Badge>
+          <div className="flex items-center gap-2">
+            <Badge tone={verdictTone(plant.phenotypeVerdict)}>{plant.phenotypeVerdict}</Badge>
+            {evaluation ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-rose-300"
+                disabled={clearEvalMutation.isPending}
+                onClick={() => {
+                  if (window.confirm('Clear all evaluation scores for this plant?')) {
+                    clearEvalMutation.mutate();
+                  }
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Clear
+              </Button>
+            ) : null}
+          </div>
           <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
             <Save className="h-4 w-4" />
             {saveMutation.isPending ? 'Saving…' : 'Save Evaluation'}

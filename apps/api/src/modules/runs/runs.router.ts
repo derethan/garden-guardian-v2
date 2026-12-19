@@ -102,3 +102,24 @@ runsRouter.patch(
     res.json(serializeRun(refreshed[0]!));
   }),
 );
+
+runsRouter.delete(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const userId = getAuthUserId(req);
+    const id = String(req.params.id);
+    const db = getDb();
+
+    const existing = await db
+      .select({ id: growRuns.id })
+      .from(growRuns)
+      .where(and(eq(growRuns.id, id), eq(growRuns.userId, userId)))
+      .limit(1);
+    if (!existing[0]) {
+      throw new AppError(404, 'NOT_FOUND', 'Grow run not found');
+    }
+
+    await db.delete(growRuns).where(and(eq(growRuns.id, id), eq(growRuns.userId, userId)));
+    res.status(204).end();
+  }),
+);

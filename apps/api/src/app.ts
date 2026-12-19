@@ -8,6 +8,8 @@ import helmet from 'helmet';
 import { getEnv, shouldUseSecureCookies } from './config/env.js';
 import { requireAuth } from './middleware/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { accountRouter } from './modules/account/account.router.js';
+import { adminRouter } from './modules/admin/admin.router.js';
 import { authRouter } from './modules/auth/auth.router.js';
 import { eventsRouter } from './modules/events/events.router.js';
 import { geneticsRouter } from './modules/genetics/genetics.router.js';
@@ -70,6 +72,8 @@ export function createApp(): Express {
 
   // All remaining /api/* routes require cryptographically verified JWT authentication
   app.use('/api', requireAuth);
+  app.use('/api/account', accountRouter);
+  app.use('/api/admin', adminRouter);
   app.use('/api', spacesRouter);
   app.use('/api/grow-runs', runsRouter);
   app.use('/api', geneticsRouter);

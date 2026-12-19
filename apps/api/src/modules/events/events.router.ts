@@ -4,12 +4,14 @@ import { and, eq, inArray } from 'drizzle-orm';
 import {
   createPlantEventSchema,
   deriveStageMilestones,
+  updatePlantEventSchema,
   zoneBatchEventInputSchema,
   type CreatePlantEventInput,
   type FeedPresetSnapshot,
   type OriginType,
   type PlantStage,
   type PlantStatus,
+  type UpdatePlantEventInput,
   type ZoneBatchEventInput,
 } from '@gg/shared';
 import { getDb } from '../../db/index.js';
@@ -143,6 +145,37 @@ eventsRouter.post(
       .where(eq(plantEvents.id, eventId))
       .limit(1);
     res.status(201).json(serializePlantEvent(created[0]!));
+  }),
+);
+
+eventsRouter.patch(
+  '/:id',
+  validateBody(updatePlantEventSchema),
+  asyncHandler(async (req, res) => {
+    const userId = getAuthUserId(req);
+    const id = String(req.params.id);
+    const input = req.body as UpdatePlantEventInput;
+    const db = getDb();
+
+    const existing = await db
+      .select()
+      .from(plantEvents)
+      .where(and(eq(plantEvents.id, id), eq(plantEvents.userId, userId)))
+      .limit(1);
+    if (!existing[0]) {
+      throw new AppError(404, 'NOT_FOUND', 'Event not found');
+    }
+
+    await db
+      .update(plantEvents)
+      .set({
+        ...(input.notes !== undefined ? { notes: input.notes } : {}),
+        ...(input.occurredAt !== undefined ? { occurredAt: toDate(input.occurredAt) } : {}),
+      })
+      .where(and(eq(plantEvents.id, id), eq(plantEvents.userId, userId)));
+
+    const refreshed = await db.select().from(plantEvents).where(eq(plantEvents.id, id)).limit(1);
+    res.json(serializePlantEvent(refreshed[0]!));
   }),
 );
 

@@ -1,7 +1,12 @@
 import type {
+  AdminCreateUserInput,
+  AdminResetPasswordInput,
+  AdminUpdateUserInput,
+  AdminUserSummary,
   AssignTagInput,
   AuthUser,
   BatchCreateTagsInput,
+  ChangePasswordInput,
   CreateCultivarInput,
   CreateFeedPresetInput,
   CreateGrowRunInput,
@@ -14,6 +19,7 @@ import type {
   DataRepository,
   FeedPreset,
   GrowRun,
+  HouseholdSummary,
   LineageTreeNode,
   LoginInput,
   PhenoEvaluation,
@@ -34,11 +40,16 @@ import type {
   UpdateFeedPresetInput,
   UpdateGrowRunInput,
   UpdatePhenotypeInput,
+  UpdatePlantEventInput,
   UpdatePlantInput,
+  UpdatePlantPhotoInput,
+  UpdateProfileInput,
+  UpdateQrTagInput,
   UpdateSpaceInput,
   UpdateZoneInput,
   UploadPhotoPayload,
   UpsertPhenoEvaluationInput,
+  UserSession,
   Zone,
   ZoneBatchEventInput,
   ZoneWithStats,
@@ -156,6 +167,70 @@ export class ApiRepository implements DataRepository {
     await this.request<void>('/auth/logout', { method: 'POST' }, false);
   }
 
+  async updateProfile(input: UpdateProfileInput): Promise<AuthUser> {
+    const res = await this.request<{ user: AuthUser }>('/account/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+    return res.user;
+  }
+
+  changePassword(input: ChangePasswordInput): Promise<void> {
+    return this.request<void>('/account/change-password', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  listSessions(): Promise<UserSession[]> {
+    return this.request<UserSession[]>('/account/sessions');
+  }
+
+  revokeSession(sessionId: string): Promise<void> {
+    return this.request<void>(`/account/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+    });
+  }
+
+  revokeAllOtherSessions(): Promise<void> {
+    return this.request<void>('/account/sessions/revoke-all', { method: 'POST' });
+  }
+
+  adminListUsers(): Promise<AdminUserSummary[]> {
+    return this.request<AdminUserSummary[]>('/admin/users');
+  }
+
+  adminListHouseholds(): Promise<HouseholdSummary[]> {
+    return this.request<HouseholdSummary[]>('/admin/households');
+  }
+
+  adminCreateUser(input: AdminCreateUserInput): Promise<AdminUserSummary> {
+    return this.request<AdminUserSummary>('/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  adminUpdateUser(id: string, input: AdminUpdateUserInput): Promise<AdminUserSummary> {
+    return this.request<AdminUserSummary>(`/admin/users/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  adminResetUserPassword(id: string, input: AdminResetPasswordInput): Promise<void> {
+    return this.request<void>(`/admin/users/${encodeURIComponent(id)}/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  adminDeleteUser(id: string): Promise<void> {
+    return this.request<void>(`/admin/users/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  }
+
   listSpaces(): Promise<Space[]> {
     return this.request<Space[]>('/spaces');
   }
@@ -169,6 +244,10 @@ export class ApiRepository implements DataRepository {
       method: 'PATCH',
       body: JSON.stringify(input),
     });
+  }
+
+  deleteSpace(id: string): Promise<void> {
+    return this.request<void>(`/spaces/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
   listZones(spaceId?: string): Promise<ZoneWithStats[]> {
@@ -187,6 +266,10 @@ export class ApiRepository implements DataRepository {
     });
   }
 
+  deleteZone(id: string): Promise<void> {
+    return this.request<void>(`/zones/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
   listGrowRuns(): Promise<GrowRun[]> {
     return this.request<GrowRun[]>('/grow-runs');
   }
@@ -200,6 +283,10 @@ export class ApiRepository implements DataRepository {
       method: 'PATCH',
       body: JSON.stringify(input),
     });
+  }
+
+  deleteGrowRun(id: string): Promise<void> {
+    return this.request<void>(`/grow-runs/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
   listCultivars(): Promise<Cultivar[]> {
@@ -217,6 +304,10 @@ export class ApiRepository implements DataRepository {
     });
   }
 
+  deleteCultivar(id: string): Promise<void> {
+    return this.request<void>(`/cultivars/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
   listPhenotypes(cultivarId?: string): Promise<Phenotype[]> {
     const qs = cultivarId ? `?cultivarId=${encodeURIComponent(cultivarId)}` : '';
     return this.request<Phenotype[]>(`/phenotypes${qs}`);
@@ -231,6 +322,10 @@ export class ApiRepository implements DataRepository {
       method: 'PATCH',
       body: JSON.stringify(input),
     });
+  }
+
+  deletePhenotype(id: string): Promise<void> {
+    return this.request<void>(`/phenotypes/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
   getPhenotypeComparison(filter?: PhenotypeComparisonFilter): Promise<PhenotypeComparisonRow[]> {
@@ -294,6 +389,17 @@ export class ApiRepository implements DataRepository {
     return this.request<QrTag[]>('/tags/batch', { method: 'POST', body: JSON.stringify(input) });
   }
 
+  updateTag(id: string, input: UpdateQrTagInput): Promise<QrTag> {
+    return this.request<QrTag>(`/tags/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  deleteTag(id: string): Promise<void> {
+    return this.request<void>(`/tags/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
   resolveTag(tagCode: string): Promise<TagResolution> {
     return this.request<TagResolution>(`/tags/resolve/${encodeURIComponent(tagCode)}`);
   }
@@ -345,6 +451,13 @@ export class ApiRepository implements DataRepository {
     return this.request<PlantEvent>('/events', { method: 'POST', body: JSON.stringify(input) });
   }
 
+  updatePlantEvent(eventId: string, input: UpdatePlantEventInput): Promise<PlantEvent> {
+    return this.request<PlantEvent>(`/events/${encodeURIComponent(eventId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
   deletePlantEvent(eventId: string): Promise<void> {
     return this.request<void>(`/events/${encodeURIComponent(eventId)}`, { method: 'DELETE' });
   }
@@ -370,6 +483,12 @@ export class ApiRepository implements DataRepository {
     });
   }
 
+  deletePlantEvaluation(plantId: string): Promise<void> {
+    return this.request<void>(`/plants/${encodeURIComponent(plantId)}/evaluation`, {
+      method: 'DELETE',
+    });
+  }
+
   listPlantPhotos(plantId: string): Promise<PlantPhoto[]> {
     return this.request<PlantPhoto[]>(`/plants/${encodeURIComponent(plantId)}/photos`);
   }
@@ -387,6 +506,13 @@ export class ApiRepository implements DataRepository {
     return this.request<PlantPhoto>('/photos', {
       method: 'POST',
       body: form,
+    });
+  }
+
+  updatePlantPhoto(photoId: string, input: UpdatePlantPhotoInput): Promise<PlantPhoto> {
+    return this.request<PlantPhoto>(`/photos/${encodeURIComponent(photoId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
     });
   }
 

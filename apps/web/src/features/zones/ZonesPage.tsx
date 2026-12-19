@@ -1,13 +1,23 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Droplets, FlaskConical, Plus, Sprout } from 'lucide-react';
+import {
+  Archive,
+  Droplets,
+  FlaskConical,
+  FolderKanban,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Sprout,
+  Trash2,
+} from 'lucide-react';
 import { toast } from 'sonner';
-import type { ZoneWithStats } from '@gg/shared';
+import type { Space, ZoneWithStats } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
 import { formatRelativeTime } from '../../lib/cn';
 import { ModalDialog } from '../../components/ui/ModalDialog';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/primitives';
+import { Badge, Button, Card, Input, Select, Textarea } from '../../components/ui/primitives';
 import { ZoneBatchActionSheet } from './ZoneBatchActionSheet';
 
 export function ZonesPage() {
@@ -31,25 +41,96 @@ export function ZonesPage() {
     zone: ZoneWithStats;
     type: 'water' | 'feed';
   } | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
 
-  const [newZoneOpen, setNewZoneOpen] = useState(false);
+  // Zone Create/Edit Modal
+  const [zoneModal, setZoneModal] = useState<{ open: boolean; editing: ZoneWithStats | null }>({
+    open: false,
+    editing: null,
+  });
   const [zoneName, setZoneName] = useState('');
+  const [zoneDesc, setZoneDesc] = useState('');
   const [zoneSpaceId, setZoneSpaceId] = useState('');
 
-  const createZoneMutation = useMutation({
-    mutationFn: () =>
-      repository.createZone({
+  // Spaces Manager Modal
+  const [spacesOpen, setSpacesOpen] = useState(false);
+  const [editingSpace, setEditingSpace] = useState<Space | null>(null);
+  const [spaceName, setSpaceName] = useState('');
+  const [spaceDesc, setSpaceDesc] = useState('');
+
+  function openZoneModal(editing: ZoneWithStats | null) {
+    setZoneName(editing?.name ?? '');
+    setZoneDesc(editing?.description ?? '');
+    setZoneSpaceId(editing?.spaceId ?? spaces[0]?.id ?? '');
+    setZoneModal({ open: true, editing });
+  }
+
+  const saveZoneMutation = useMutation({
+    mutationFn: () => {
+      const payload = {
         spaceId: zoneSpaceId || spaces[0]?.id || '',
         name: zoneName.trim(),
-      }),
-    onSuccess: () => {
-      setZoneName('');
-      setNewZoneOpen(false);
-      queryClient.invalidateQueries({ queryKey: ['zones'] });
-      toast.success('Zone created');
+        description: zoneDesc.trim() || null,
+      };
+      return zoneModal.editing
+        ? repository.updateZone(zoneModal.editing.id, payload)
+        : repository.createZone(payload);
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to create zone'),
+    onSuccess: () => {
+      setZoneModal({ open: false, editing: null });
+      queryClient.invalidateQueries({ queryKey: ['zones'] });
+      toast.success(zoneModal.editing ? 'Zone updated' : 'Zone created');
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to save zone'),
   });
+
+  const archiveZoneMutation = useMutation({
+    mutationFn: ({ id, isArchived }: { id: string; isArchived: boolean }) =>
+      repository.updateZone(id, { isArchived }),
+    onSuccess: (_res, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['zones'] });
+      toast.success(vars.isArchived ? 'Zone archived' : 'Zone restored');
+    },
+  });
+
+  const deleteZoneMutation = useMutation({
+    mutationFn: (id: string) => repository.deleteZone(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['zones'] });
+      toast.success('Zone deleted');
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Delete failed'),
+  });
+
+  const saveSpaceMutation = useMutation({
+    mutationFn: () => {
+      const payload = { name: spaceName.trim(), description: spaceDesc.trim() || null };
+      return editingSpace
+        ? repository.updateSpace(editingSpace.id, payload)
+        : repository.createSpace(payload);
+    },
+    onSuccess: () => {
+      setEditingSpace(null);
+      setSpaceName('');
+      setSpaceDesc('');
+      queryClient.invalidateQueries({ queryKey: ['spaces'] });
+      queryClient.invalidateQueries({ queryKey: ['zones'] });
+      toast.success('Space saved');
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to save space'),
+  });
+
+  const deleteSpaceMutation = useMutation({
+    mutationFn: (id: string) => repository.deleteSpace(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['spaces'] });
+      toast.success('Space deleted');
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Delete failed'),
+  });
+
+  const visibleZones = zones.filter((z) => (showArchived ? true : !z.isArchived));
+  const archivedCount = zones.filter((z) => z.isArchived).length;
 
   return (
     <div className="space-y-5">
@@ -57,22 +138,38 @@ export function ZonesPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-fg">Grow Zones</h1>
           <p className="text-xs text-fg-muted">
-            1-tap tent watering, feeding with saved presets, and active plant overview
+            1-tap tent watering, feeding with saved presets, and space/zone management
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="secondary" onClick={() => setSpacesOpen(true)}>
+            <FolderKanban className="h-4 w-4 text-emerald-400" />
+            Spaces ({spaces.length})
+          </Button>
           <Link to="/presets">
             <Button size="sm" variant="secondary">
               <FlaskConical className="h-4 w-4 text-emerald-400" />
-              Feed Presets
+              Presets
             </Button>
           </Link>
-          <Button size="sm" onClick={() => setNewZoneOpen(true)}>
+          <Button size="sm" onClick={() => openZoneModal(null)}>
             <Plus className="h-4 w-4" />
             Add Zone
           </Button>
         </div>
       </div>
+
+      {archivedCount > 0 ? (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => setShowArchived((v) => !v)}
+            className="text-xs text-fg-muted hover:text-fg cursor-pointer"
+          >
+            {showArchived ? 'Hide archived zones' : `Show archived zones (${archivedCount})`}
+          </button>
+        </div>
+      ) : null}
 
       {isLoading ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -82,62 +179,102 @@ export function ZonesPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          {zones
-            .filter((z) => !z.isArchived)
-            .map((zone) => {
-              const zonePlants = activePlants.filter((p) => p.zoneId === zone.id);
-              return (
-                <Card key={zone.id} className="flex flex-col justify-between gap-4">
-                  <div className="space-y-1.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-[11px] font-medium uppercase tracking-wider text-fg-muted">
-                          {zone.spaceName}
-                        </div>
-                        <Link
-                          to={`/plants?zoneId=${encodeURIComponent(zone.id)}`}
-                          className="text-lg font-bold text-fg hover:text-emerald-300"
-                        >
-                          {zone.name}
-                        </Link>
+          {visibleZones.map((zone) => {
+            const zonePlants = activePlants.filter((p) => p.zoneId === zone.id);
+            return (
+              <Card
+                key={zone.id}
+                className={`flex flex-col justify-between gap-4 ${zone.isArchived ? 'opacity-65' : ''}`}
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-medium uppercase tracking-wider text-fg-muted">
+                        {zone.spaceName}
                       </div>
+                      <Link
+                        to={`/plants?zoneId=${encodeURIComponent(zone.id)}`}
+                        className="text-lg font-bold text-fg hover:text-emerald-300"
+                      >
+                        {zone.name}
+                      </Link>
+                    </div>
+                    <div className="flex items-center gap-1">
                       <Badge tone={zone.activePlantCount > 0 ? 'emerald' : 'neutral'}>
                         <Sprout className="h-3 w-3" />
-                        {zone.activePlantCount} active
+                        {zone.activePlantCount}
                       </Badge>
-                    </div>
-                    {zone.description ? (
-                      <p className="text-xs text-fg-muted">{zone.description}</p>
-                    ) : null}
-                    <div className="flex flex-wrap gap-3 pt-1 text-[11px] text-fg-muted">
-                      <span>Watered: {formatRelativeTime(zone.lastWateredAt)}</span>
-                      <span>Fed: {formatRelativeTime(zone.lastFedAt)}</span>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        aria-label={`Edit ${zone.name}`}
+                        onClick={() => openZoneModal(zone)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        aria-label={zone.isArchived ? `Restore ${zone.name}` : `Archive ${zone.name}`}
+                        onClick={() =>
+                          archiveZoneMutation.mutate({ id: zone.id, isArchived: !zone.isArchived })
+                        }
+                      >
+                        {zone.isArchived ? (
+                          <RotateCcw className="h-3.5 w-3.5 text-emerald-300" />
+                        ) : (
+                          <Archive className="h-3.5 w-3.5" />
+                        )}
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-rose-300"
+                        aria-label={`Delete ${zone.name}`}
+                        onClick={() => {
+                          if (window.confirm(`Delete zone "${zone.name}"?`)) {
+                            deleteZoneMutation.mutate(zone.id);
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
                     </div>
                   </div>
+                  {zone.description ? (
+                    <p className="text-xs text-fg-muted">{zone.description}</p>
+                  ) : null}
+                  <div className="flex flex-wrap gap-3 pt-1 text-[11px] text-fg-muted">
+                    <span>Watered: {formatRelativeTime(zone.lastWateredAt)}</span>
+                    <span>Fed: {formatRelativeTime(zone.lastFedAt)}</span>
+                  </div>
+                </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={zonePlants.length === 0}
-                      onClick={() => setBatchTarget({ zone, type: 'water' })}
-                    >
-                      <Droplets className="h-3.5 w-3.5 text-sky-400" />
-                      Batch Water
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={zonePlants.length === 0}
-                      onClick={() => setBatchTarget({ zone, type: 'feed' })}
-                    >
-                      <FlaskConical className="h-3.5 w-3.5 text-emerald-400" />
-                      Batch Feed
-                    </Button>
-                  </div>
-                </Card>
-              );
-            })}
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={zonePlants.length === 0}
+                    onClick={() => setBatchTarget({ zone, type: 'water' })}
+                  >
+                    <Droplets className="h-3.5 w-3.5 text-sky-400" />
+                    Batch Water
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={zonePlants.length === 0}
+                    onClick={() => setBatchTarget({ zone, type: 'feed' })}
+                  >
+                    <FlaskConical className="h-3.5 w-3.5 text-emerald-400" />
+                    Batch Feed
+                  </Button>
+                </div>
+              </Card>
+            );
+          })}
         </div>
       )}
 
@@ -151,19 +288,17 @@ export function ZonesPage() {
         />
       ) : null}
 
+      {/* Create / Edit Zone Modal */}
       <ModalDialog
-        open={newZoneOpen}
-        onClose={() => setNewZoneOpen(false)}
-        title="Add Grow Zone"
+        open={zoneModal.open}
+        onClose={() => setZoneModal({ open: false, editing: null })}
+        title={zoneModal.editing ? `Edit Zone — ${zoneModal.editing.name}` : 'Add Grow Zone'}
         variant="center"
       >
         <div className="space-y-3">
           <div className="space-y-1">
             <label className="text-xs font-medium text-fg-muted">Space</label>
-            <Select
-              value={zoneSpaceId || spaces[0]?.id || ''}
-              onChange={(e) => setZoneSpaceId(e.target.value)}
-            >
+            <Select value={zoneSpaceId} onChange={(e) => setZoneSpaceId(e.target.value)}>
               {spaces.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -179,13 +314,116 @@ export function ZonesPage() {
               placeholder="e.g., 2x4 Auto Tent"
             />
           </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-fg-muted">Description</label>
+            <Textarea
+              rows={2}
+              value={zoneDesc}
+              onChange={(e) => setZoneDesc(e.target.value)}
+              placeholder="Optional tent dimensions, lighting, or environment notes..."
+            />
+          </div>
           <Button
             className="w-full"
-            disabled={!zoneName.trim() || createZoneMutation.isPending}
-            onClick={() => createZoneMutation.mutate()}
+            disabled={!zoneName.trim() || saveZoneMutation.isPending}
+            onClick={() => saveZoneMutation.mutate()}
           >
-            Create Zone
+            {zoneModal.editing ? 'Save Zone' : 'Create Zone'}
           </Button>
+        </div>
+      </ModalDialog>
+
+      {/* Spaces Manager Modal */}
+      <ModalDialog
+        open={spacesOpen}
+        onClose={() => {
+          setSpacesOpen(false);
+          setEditingSpace(null);
+          setSpaceName('');
+          setSpaceDesc('');
+        }}
+        title="Manage Grow Spaces"
+        subtitle="Top-level rooms or buildings that contain your Zones"
+      >
+        <div className="space-y-4">
+          <div className="space-y-2 rounded-xl border border-border-subtle bg-bg p-3">
+            <div className="text-xs font-semibold text-fg">
+              {editingSpace ? `Editing: ${editingSpace.name}` : 'Add New Space'}
+            </div>
+            <Input
+              value={spaceName}
+              onChange={(e) => setSpaceName(e.target.value)}
+              placeholder="e.g., Basement Grow or Outdoor Greenhouse"
+            />
+            <Input
+              value={spaceDesc}
+              onChange={(e) => setSpaceDesc(e.target.value)}
+              placeholder="Optional description"
+            />
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                className="flex-1"
+                disabled={!spaceName.trim() || saveSpaceMutation.isPending}
+                onClick={() => saveSpaceMutation.mutate()}
+              >
+                {editingSpace ? 'Update Space' : 'Create Space'}
+              </Button>
+              {editingSpace ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setEditingSpace(null);
+                    setSpaceName('');
+                    setSpaceDesc('');
+                  }}
+                >
+                  Cancel
+                </Button>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {spaces.map((sp) => (
+              <div
+                key={sp.id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-elevated/50 px-3 py-2.5 text-xs"
+              >
+                <div>
+                  <div className="font-semibold text-fg">{sp.name}</div>
+                  {sp.description ? <div className="text-fg-muted">{sp.description}</div> : null}
+                </div>
+                <div className="flex gap-1">
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8"
+                    onClick={() => {
+                      setEditingSpace(sp);
+                      setSpaceName(sp.name);
+                      setSpaceDesc(sp.description ?? '');
+                    }}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8 text-rose-300"
+                    onClick={() => {
+                      if (window.confirm(`Delete space "${sp.name}"?`)) {
+                        deleteSpaceMutation.mutate(sp.id);
+                      }
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </ModalDialog>
     </div>

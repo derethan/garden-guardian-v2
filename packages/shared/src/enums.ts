@@ -59,6 +59,14 @@ export const RUN_STATUSES = ['active', 'completed'] as const;
 export type RunStatus = (typeof RUN_STATUSES)[number];
 export const runStatusSchema = z.enum(RUN_STATUSES);
 
+export const USER_ROLES = ['admin', 'user'] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+export const userRoleSchema = z.enum(USER_ROLES);
+
+export const HOUSEHOLD_ROLES = ['owner', 'member'] as const;
+export type HouseholdRole = (typeof HOUSEHOLD_ROLES)[number];
+export const householdRoleSchema = z.enum(HOUSEHOLD_ROLES);
+
 export const DEFAULT_AROMA_TAGS = [
   'Citrus',
   'Pine',

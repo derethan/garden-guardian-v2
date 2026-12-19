@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { Response } from 'express';
 import jwt from 'jsonwebtoken';
+import type { UserRole } from '@gg/shared';
 import { getEnv, shouldUseSecureCookies } from '../config/env.js';
 
 export const ACCESS_COOKIE_NAME = 'gg_access_token';
@@ -13,13 +14,14 @@ export const REFRESH_TOKEN_TTL_MS = REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000
 export interface AccessTokenPayload {
   sub: string;
   email: string;
+  role: UserRole;
   type: 'access';
 }
 
-export function signAccessToken(userId: string, email: string): string {
+export function signAccessToken(userId: string, email: string, role: UserRole = 'user'): string {
   const env = getEnv();
   return jwt.sign(
-    { sub: userId, email, type: 'access' } satisfies AccessTokenPayload,
+    { sub: userId, email, role, type: 'access' } satisfies AccessTokenPayload,
     env.JWT_ACCESS_SECRET,
     {
       algorithm: 'HS256',
@@ -41,9 +43,11 @@ export function verifyAccessToken(token: string): AccessTokenPayload | null {
       typeof (decoded as { email?: unknown }).email === 'string' &&
       (decoded as { type?: unknown }).type === 'access'
     ) {
+      const rawRole = (decoded as { role?: unknown }).role;
       return {
         sub: decoded.sub,
         email: (decoded as { email: string }).email,
+        role: rawRole === 'admin' ? 'admin' : 'user',
         type: 'access',
       };
     }

@@ -52,6 +52,7 @@ interface RepositoryContextValue {
   authLoading: boolean;
   login: (input: LoginInput) => Promise<AuthUser>;
   logout: () => Promise<void>;
+  refreshSession: () => Promise<void>;
   enterDemoMode: (dataset?: DemoDatasetKey) => void;
   exitDemoMode: () => void;
   switchDemoDataset: (dataset: DemoDatasetKey) => void;
@@ -113,6 +114,11 @@ export function RepositoryProvider({ children }: { children: ReactNode }) {
     queryClient.clear();
   }, [repo, mode, queryClient]);
 
+  const refreshSession = useCallback(async () => {
+    const updated = await repo.getSession();
+    setUser(updated);
+  }, [repo]);
+
   const enterDemoMode = useCallback(
     (dataset?: DemoDatasetKey) => {
       if (dataset) {
@@ -161,6 +167,7 @@ export function RepositoryProvider({ children }: { children: ReactNode }) {
       authLoading,
       login,
       logout,
+      refreshSession,
       enterDemoMode,
       exitDemoMode,
       switchDemoDataset,
@@ -174,6 +181,7 @@ export function RepositoryProvider({ children }: { children: ReactNode }) {
       authLoading,
       login,
       logout,
+      refreshSession,
       enterDemoMode,
       exitDemoMode,
       switchDemoDataset,

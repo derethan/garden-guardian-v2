@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Trash2 } from 'lucide-react';
+import { Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { PlantPhoto } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
 import { formatRelativeTime } from '../../lib/cn';
 import { ModalDialog } from '../../components/ui/ModalDialog';
-import { Button } from '../../components/ui/primitives';
+import { Button, Input } from '../../components/ui/primitives';
 
 interface PhotoGalleryProps {
   plantInstanceId: string;
@@ -17,6 +17,18 @@ export function PhotoGallery({ plantInstanceId, photos }: PhotoGalleryProps) {
   const { repository } = useRepository();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<PlantPhoto | null>(null);
+  const [captionDraft, setCaptionDraft] = useState('');
+
+  const updateCaptionMutation = useMutation({
+    mutationFn: ({ id, caption }: { id: string; caption: string | null }) =>
+      repository.updatePlantPhoto(id, { caption }),
+    onSuccess: (updated) => {
+      setSelected(updated);
+      queryClient.invalidateQueries({ queryKey: ['photos', plantInstanceId] });
+      toast.success('Photo caption updated');
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Caption update failed'),
+  });
 
   const deleteMutation = useMutation({
     mutationFn: (photoId: string) => repository.deletePlantPhoto(photoId),
@@ -45,7 +57,10 @@ export function PhotoGallery({ plantInstanceId, photos }: PhotoGalleryProps) {
           <button
             key={photo.id}
             type="button"
-            onClick={() => setSelected(photo)}
+            onClick={() => {
+              setSelected(photo);
+              setCaptionDraft(photo.caption ?? '');
+            }}
             className="group relative aspect-square overflow-hidden rounded-xl border border-border-subtle bg-bg cursor-pointer"
           >
             <img
@@ -81,6 +96,27 @@ export function PhotoGallery({ plantInstanceId, photos }: PhotoGalleryProps) {
               alt={selected.caption ?? 'Plant photo'}
               className="max-h-[65dvh] w-full rounded-xl object-contain bg-bg"
             />
+            <div className="flex gap-2">
+              <Input
+                value={captionDraft}
+                onChange={(e) => setCaptionDraft(e.target.value)}
+                placeholder="Add or edit photo caption..."
+              />
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={updateCaptionMutation.isPending}
+                onClick={() =>
+                  updateCaptionMutation.mutate({
+                    id: selected.id,
+                    caption: captionDraft.trim() || null,
+                  })
+                }
+              >
+                <Save className="h-3.5 w-3.5" />
+                Save
+              </Button>
+            </div>
             <div className="flex justify-end">
               <Button
                 size="sm"

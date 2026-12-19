@@ -115,6 +115,40 @@ spacesRouter.patch(
   }),
 );
 
+spacesRouter.delete(
+  '/spaces/:id',
+  asyncHandler(async (req, res) => {
+    const userId = getAuthUserId(req);
+    const id = String(req.params.id);
+    const db = getDb();
+
+    const existing = await db
+      .select()
+      .from(spaces)
+      .where(and(eq(spaces.id, id), eq(spaces.userId, userId)))
+      .limit(1);
+    if (!existing[0]) {
+      throw new AppError(404, 'NOT_FOUND', 'Space not found');
+    }
+
+    const childZones = await db
+      .select({ id: zones.id })
+      .from(zones)
+      .where(and(eq(zones.spaceId, id), eq(zones.userId, userId)))
+      .limit(1);
+    if (childZones[0]) {
+      throw new AppError(
+        409,
+        'SPACE_HAS_ZONES',
+        'Cannot delete a space that still has zones. Move or delete its zones first, or archive the space.',
+      );
+    }
+
+    await db.delete(spaces).where(and(eq(spaces.id, id), eq(spaces.userId, userId)));
+    res.status(204).end();
+  }),
+);
+
 spacesRouter.get(
   '/zones',
   asyncHandler(async (req, res) => {
@@ -284,5 +318,39 @@ spacesRouter.patch(
 
     const refreshed = await db.select().from(zones).where(eq(zones.id, id)).limit(1);
     res.json(serializeZone(refreshed[0]!));
+  }),
+);
+
+spacesRouter.delete(
+  '/zones/:id',
+  asyncHandler(async (req, res) => {
+    const userId = getAuthUserId(req);
+    const id = String(req.params.id);
+    const db = getDb();
+
+    const existing = await db
+      .select()
+      .from(zones)
+      .where(and(eq(zones.id, id), eq(zones.userId, userId)))
+      .limit(1);
+    if (!existing[0]) {
+      throw new AppError(404, 'NOT_FOUND', 'Zone not found');
+    }
+
+    const plantsInZone = await db
+      .select({ id: plantInstances.id })
+      .from(plantInstances)
+      .where(and(eq(plantInstances.zoneId, id), eq(plantInstances.userId, userId)))
+      .limit(1);
+    if (plantsInZone[0]) {
+      throw new AppError(
+        409,
+        'ZONE_HAS_PLANTS',
+        'Cannot delete a zone that still contains plants. Move or remove those plants first, or archive the zone.',
+      );
+    }
+
+    await db.delete(zones).where(and(eq(zones.id, id), eq(zones.userId, userId)));
+    res.status(204).end();
   }),
 );

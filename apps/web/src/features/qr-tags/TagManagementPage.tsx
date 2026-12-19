@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
-import { Plus, Printer, QrCode, Unlink } from 'lucide-react';
+import { Pencil, Plus, Printer, QrCode, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import type { QrTag } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import { Badge, Button, Card, Input } from '../../components/ui/primitives';
@@ -21,8 +22,10 @@ export function TagManagementPage() {
   const [batchOpen, setBatchOpen] = useState(false);
   const [prefix, setPrefix] = useState('TAG-');
   const [startNumber, setStartNumber] = useState(1);
-  const [count, setCount] = useState(12);
+  const [count, setCount] = useState(20);
   const [printMode, setPrintMode] = useState(false);
+  const [editingTag, setEditingTag] = useState<QrTag | null>(null);
+  const [editLabel, setEditLabel] = useState('');
 
   const publicOrigin =
     import.meta.env.VITE_PUBLIC_APP_URL ||
@@ -31,34 +34,42 @@ export function TagManagementPage() {
   const batchMutation = useMutation({
     mutationFn: () =>
       repository.batchCreateTags({
-        prefix: prefix.trim() || 'TAG-',
+        prefix,
         startNumber,
         count,
         padLength: 3,
       }),
     onSuccess: (created) => {
-      queryClient.invalidateQueries({ queryKey: ['tags'] });
-      toast.success(`Prepared ${created.length} reusable QR tags`);
       setBatchOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['tags'] });
+      toast.success(`Prepared ${created.length} QR tags`);
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : 'Batch generation failed'),
   });
 
-  const releaseMutation = useMutation({
-    mutationFn: (tagCode: string) => repository.releaseTag(tagCode),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['tags'] });
-      queryClient.invalidateQueries({ queryKey: ['plants'] });
-      toast.success('Tag released back to unassigned pool');
+  const updateTagMutation = useMutation({
+    mutationFn: () => {
+      if (!editingTag) throw new Error('No tag selected');
+      return repository.updateTag(editingTag.id, { label: editLabel.trim() || null });
     },
+    onSuccess: () => {
+      setEditingTag(null);
+      queryClient.invalidateQueries({ queryKey: ['tags'] });
+      toast.success('Tag label updated');
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Update failed'),
   });
 
-  function handleBatchSubmit(e: FormEvent) {
-    e.preventDefault();
-    batchMutation.mutate();
-  }
+  const deleteTagMutation = useMutation({
+    mutationFn: (id: string) => repository.deleteTag(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tags'] });
+      toast.success('QR tag deleted');
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Delete failed'),
+  });
 
-  const filteredTags = tags.filter((t) => {
+  const visible = tags.filter((t) => {
     if (filter === 'assigned') return Boolean(t.activePlant);
     if (filter === 'unassigned') return !t.activePlant;
     return true;
@@ -68,141 +79,167 @@ export function TagManagementPage() {
     <div className="space-y-5">
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Reusable QR Tags</h1>
-          <p className="text-sm text-fg-muted">
-            Stable origin: <span className="font-mono text-emerald-300">{publicOrigin}/t/TAG-XXX</span>
+          <h1 className="text-2xl font-bold tracking-tight text-fg">Reusable QR Tags</h1>
+          <p className="text-xs text-fg-muted">
+            Batch-generate numbered pot stakes encoding{' '}
+            <code className="font-mono text-emerald-300">{publicOrigin}/t/&lt;TAG&gt;</code>
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" onClick={() => setPrintMode((v) => !v)}>
+            <Printer className="h-4 w-4" />
+            {printMode ? 'Back to List' : 'Print Label Sheet'}
+          </Button>
           <Button
             size="sm"
-            variant={printMode ? 'primary' : 'secondary'}
-            onClick={() => setPrintMode((v) => !v)}
+            onClick={() => {
+              setStartNumber(tags.length + 1);
+              setBatchOpen(true);
+            }}
           >
-            <Printer className="h-4 w-4" />
-            {printMode ? 'Exit Print Sheet' : 'Printable Sheet'}
-          </Button>
-          {printMode ? (
-            <Button size="sm" onClick={() => window.print()}>
-              Print Now
-            </Button>
-          ) : null}
-          <Button size="sm" onClick={() => setBatchOpen(true)}>
             <Plus className="h-4 w-4" />
             Batch Generate
           </Button>
         </div>
       </div>
 
-      <div className="no-print flex items-center gap-2">
-        {(['all', 'assigned', 'unassigned'] as const).map((tab) => (
-          <Button
-            key={tab}
-            size="sm"
-            variant={filter === tab ? 'primary' : 'secondary'}
-            onClick={() => setFilter(tab)}
-            className="capitalize"
-          >
-            {tab} (
-            {tab === 'all'
-              ? tags.length
-              : tab === 'assigned'
-                ? tags.filter((t) => t.activePlant).length
-                : tags.filter((t) => !t.activePlant).length}
-            )
-          </Button>
-        ))}
-      </div>
-
       {printMode ? (
-        <div className="qr-print-grid grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-          {filteredTags.map((item) => {
-            const url = `${publicOrigin.replace(/\/$/, '')}/t/${item.tag.tagCode}`;
-            return (
-              <div
-                key={item.tag.id}
-                className="qr-print-card flex flex-col items-center justify-center rounded-xl border border-dashed border-border-subtle bg-white p-3 text-center text-black"
-              >
-                <QRCodeSVG value={url} size={116} level="M" includeMargin={false} />
-                <div className="mt-2 font-mono text-sm font-bold tracking-wider">
-                  {item.tag.tagCode}
-                </div>
-                <div className="mt-0.5 text-[9px] text-neutral-600">Garden Guardian</div>
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredTags.map((item) => (
-            <Card key={item.tag.id} className="flex flex-col justify-between gap-3">
-              <div className="flex items-start justify-between gap-2">
-                <Link
-                  to={`/t/${item.tag.tagCode}`}
-                  className="flex items-center gap-2 hover:text-emerald-300"
-                >
-                  <QrCode className="h-4 w-4 text-emerald-400" />
-                  <span className="font-mono text-sm font-bold">{item.tag.tagCode}</span>
-                </Link>
-                <Badge tone={item.activePlant ? 'emerald' : 'amber'}>
-                  {item.activePlant ? 'Assigned' : 'Free'}
-                </Badge>
-              </div>
+        <div className="space-y-4">
+          <div className="no-print flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-4 py-3 text-xs">
+            <span>
+              Showing {visible.length} QR stake labels formatted for cutting &amp; laminating.
+            </span>
+            <Button size="sm" onClick={() => window.print()}>
+              <Printer className="h-4 w-4" />
+              Print Now
+            </Button>
+          </div>
 
-              {item.activePlant ? (
-                <div className="text-xs">
-                  <Link
-                    to={`/plants/${item.activePlant.id}`}
-                    className="font-semibold text-fg hover:text-emerald-300"
-                  >
-                    {item.activePlant.displayName}
-                  </Link>
-                  <div className="text-fg-muted">
-                    {item.activePlant.zoneName} · {item.activePlant.stage}
+          <div className="qr-print-grid grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {visible.map((item) => {
+              const url = `${publicOrigin.replace(/\/$/, '')}/t/${item.tag.tagCode}`;
+              return (
+                <div
+                  key={item.tag.id}
+                  className="qr-print-card flex flex-col items-center gap-2 rounded-xl border border-dashed border-border-subtle bg-white p-3 text-center text-slate-900"
+                >
+                  <QRCodeSVG value={url} size={112} level="M" includeMargin={false} />
+                  <div className="font-mono text-sm font-bold tracking-wider">
+                    {item.tag.tagCode}
+                  </div>
+                  <div className="max-w-full truncate font-mono text-[9px] text-slate-500">
+                    /t/{item.tag.tagCode}
                   </div>
                 </div>
-              ) : (
-                <div className="text-xs text-fg-muted">
-                  Ready to scan &amp; bind ({item.historyCount} prior assignment
-                  {item.historyCount === 1 ? '' : 's'})
-                </div>
-              )}
-
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <Link to={`/t/${item.tag.tagCode}`} className="text-xs text-emerald-400 hover:underline">
-                  Open /t/{item.tag.tagCode}
-                </Link>
-                {item.activePlant ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="min-h-8 px-2 text-xs text-rose-300"
-                    onClick={() => releaseMutation.mutate(item.tag.tagCode)}
-                  >
-                    <Unlink className="h-3.5 w-3.5" />
-                    Release
-                  </Button>
-                ) : null}
-              </div>
-            </Card>
-          ))}
+              );
+            })}
+          </div>
         </div>
+      ) : (
+        <>
+          <div className="no-print flex gap-2">
+            {(['all', 'assigned', 'unassigned'] as const).map((tab) => (
+              <Button
+                key={tab}
+                size="sm"
+                variant={filter === tab ? 'primary' : 'secondary'}
+                onClick={() => setFilter(tab)}
+                className="capitalize"
+              >
+                {tab} (
+                {tab === 'all'
+                  ? tags.length
+                  : tab === 'assigned'
+                    ? tags.filter((t) => t.activePlant).length
+                    : tags.filter((t) => !t.activePlant).length}
+                )
+              </Button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {visible.map((item) => (
+              <Card
+                key={item.tag.id}
+                className="flex items-center justify-between gap-2 transition hover:border-emerald-500/40"
+              >
+                <Link
+                  to={`/t/${encodeURIComponent(item.tag.tagCode)}`}
+                  className="flex min-w-0 flex-1 items-center gap-3"
+                >
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400">
+                    <QrCode className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-sm font-bold text-fg">
+                        {item.tag.tagCode}
+                      </span>
+                      {item.tag.label ? (
+                        <span className="truncate text-xs text-emerald-300">{item.tag.label}</span>
+                      ) : null}
+                    </div>
+                    <div className="truncate text-xs text-fg-muted">
+                      {item.activePlant
+                        ? `${item.activePlant.displayName} · ${item.activePlant.zoneName}`
+                        : `Unassigned · ${item.historyCount} past run${
+                            item.historyCount === 1 ? '' : 's'
+                          }`}
+                    </div>
+                  </div>
+                </Link>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Badge tone={item.activePlant ? 'emerald' : 'amber'}>
+                    {item.activePlant ? item.activePlant.stage : 'Free'}
+                  </Badge>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8"
+                    aria-label={`Edit ${item.tag.tagCode}`}
+                    onClick={() => {
+                      setEditingTag(item.tag);
+                      setEditLabel(item.tag.label ?? '');
+                    }}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                  {!item.activePlant ? (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8 text-rose-300"
+                      aria-label={`Delete ${item.tag.tagCode}`}
+                      onClick={() => {
+                        if (window.confirm(`Delete unassigned tag ${item.tag.tagCode}?`)) {
+                          deleteTagMutation.mutate(item.tag.id);
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  ) : null}
+                </div>
+              </Card>
+            ))}
+          </div>
+        </>
       )}
 
       <ModalDialog
         open={batchOpen}
         onClose={() => setBatchOpen(false)}
         title="Batch Generate QR Tags"
-        subtitle="Create numbered reusable pot stakes for printing"
+        variant="center"
       >
-        <form onSubmit={handleBatchSubmit} className="space-y-3">
+        <div className="space-y-3">
           <div className="grid grid-cols-3 gap-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-fg-muted">Prefix</label>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-fg-muted">Prefix</label>
               <Input value={prefix} onChange={(e) => setPrefix(e.target.value)} />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-fg-muted">Start #</label>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-fg-muted">Start #</label>
               <Input
                 type="number"
                 min={1}
@@ -210,8 +247,8 @@ export function TagManagementPage() {
                 onChange={(e) => setStartNumber(Math.max(1, Number(e.target.value) || 1))}
               />
             </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-fg-muted">Count</label>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-fg-muted">Count</label>
               <Input
                 type="number"
                 min={1}
@@ -221,18 +258,39 @@ export function TagManagementPage() {
               />
             </div>
           </div>
-          <p className="text-xs text-fg-muted">
-            Existing tag codes in this range are preserved without overwriting assignments.
-          </p>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="ghost" onClick={() => setBatchOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={batchMutation.isPending}>
-              Generate {count} Tags
-            </Button>
+          <Button
+            className="w-full"
+            disabled={batchMutation.isPending}
+            onClick={() => batchMutation.mutate()}
+          >
+            Generate {count} Tags
+          </Button>
+        </div>
+      </ModalDialog>
+
+      <ModalDialog
+        open={Boolean(editingTag)}
+        onClose={() => setEditingTag(null)}
+        title={`Edit Tag — ${editingTag?.tagCode ?? ''}`}
+        variant="center"
+      >
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-fg-muted">Optional Label / Color Note</label>
+            <Input
+              value={editLabel}
+              onChange={(e) => setEditLabel(e.target.value)}
+              placeholder="e.g., Green stake, 5-gal pot"
+            />
           </div>
-        </form>
+          <Button
+            className="w-full"
+            disabled={updateTagMutation.isPending}
+            onClick={() => updateTagMutation.mutate()}
+          >
+            Save Label
+          </Button>
+        </div>
       </ModalDialog>
     </div>
   );

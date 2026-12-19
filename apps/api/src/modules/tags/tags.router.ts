@@ -6,6 +6,7 @@ import {
   batchCreateTagsSchema,
   formatTagCode,
   tagCodeSchema,
+  updateQrTagSchema,
   type AssignTagInput,
   type BatchCreateTagsInput,
   type PlantStatus,
@@ -14,6 +15,7 @@ import {
   type TagAssignment,
   type TagAssignmentWithPlant,
   type TagResolution,
+  type UpdateQrTagInput,
 } from '@gg/shared';
 import { getDb, type AppDb } from '../../db/index.js';
 import { plantInstances, qrTags, tagAssignments } from '../../db/schema.js';
@@ -334,5 +336,70 @@ tagsRouter.post(
 
     const resolution = await resolveTagInternal(db, userId, tagCode);
     res.json(resolution);
+  }),
+);
+
+tagsRouter.patch(
+  '/:id',
+  validateBody(updateQrTagSchema),
+  asyncHandler(async (req, res) => {
+    const userId = getAuthUserId(req);
+    const id = String(req.params.id);
+    const input = req.body as UpdateQrTagInput;
+    const db = getDb();
+
+    const existing = await db
+      .select()
+      .from(qrTags)
+      .where(and(eq(qrTags.id, id), eq(qrTags.userId, userId)))
+      .limit(1);
+    if (!existing[0]) {
+      throw new AppError(404, 'NOT_FOUND', 'QR tag not found');
+    }
+
+    await db
+      .update(qrTags)
+      .set({
+        ...(input.tagCode !== undefined ? { tagCode: input.tagCode } : {}),
+        ...(input.label !== undefined ? { label: input.label } : {}),
+      })
+      .where(and(eq(qrTags.id, id), eq(qrTags.userId, userId)));
+
+    const refreshed = await db.select().from(qrTags).where(eq(qrTags.id, id)).limit(1);
+    res.json(serializeTag(refreshed[0]!));
+  }),
+);
+
+tagsRouter.delete(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const userId = getAuthUserId(req);
+    const id = String(req.params.id);
+    const db = getDb();
+
+    const existing = await db
+      .select()
+      .from(qrTags)
+      .where(and(eq(qrTags.id, id), eq(qrTags.userId, userId)))
+      .limit(1);
+    if (!existing[0]) {
+      throw new AppError(404, 'NOT_FOUND', 'QR tag not found');
+    }
+
+    const active = await db
+      .select({ id: tagAssignments.id })
+      .from(tagAssignments)
+      .where(and(eq(tagAssignments.tagId, id), isNull(tagAssignments.unassignedAt)))
+      .limit(1);
+    if (active[0]) {
+      throw new AppError(
+        409,
+        'TAG_CURRENTLY_ASSIGNED',
+        'Cannot delete a QR tag while it is assigned to a plant. Release the tag first.',
+      );
+    }
+
+    await db.delete(qrTags).where(and(eq(qrTags.id, id), eq(qrTags.userId, userId)));
+    res.status(204).end();
   }),
 );

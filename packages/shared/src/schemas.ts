@@ -8,6 +8,7 @@ import {
   plantStageSchema,
   plantStatusSchema,
   runStatusSchema,
+  userRoleSchema,
 } from './enums.js';
 
 export const entityIdSchema = z.string().trim().min(1).max(64);
@@ -37,8 +38,74 @@ export const authUserSchema = z.object({
   id: entityIdSchema,
   email: z.string().email(),
   displayName: z.string(),
+  role: userRoleSchema,
+  isActive: z.boolean(),
+  householdId: entityIdSchema.nullable(),
+  householdName: z.string().nullable(),
+  lastLoginAt: isoDatetimeSchema.nullable(),
 });
 export type AuthUser = z.infer<typeof authUserSchema>;
+
+export const updateProfileSchema = z.object({
+  displayName: z.string().trim().min(1).max(120).optional(),
+  email: z.string().trim().email().max(255).optional(),
+  currentPassword: z.string().min(1).max(255).optional(),
+});
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(255),
+  newPassword: z.string().min(8, 'New password must be at least 8 characters').max(255),
+});
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+
+export const userSessionSchema = z.object({
+  id: entityIdSchema,
+  userAgent: z.string().nullable(),
+  createdAt: isoDatetimeSchema,
+  expiresAt: isoDatetimeSchema,
+  isCurrent: z.boolean(),
+});
+export type UserSession = z.infer<typeof userSessionSchema>;
+
+export const householdSummarySchema = z.object({
+  id: entityIdSchema,
+  name: z.string(),
+  ownerUserId: entityIdSchema,
+  memberCount: z.number().int().nonnegative(),
+});
+export type HouseholdSummary = z.infer<typeof householdSummarySchema>;
+
+export const adminUserSummarySchema = authUserSchema.extend({
+  createdAt: isoDatetimeSchema,
+  plantCount: z.number().int().nonnegative(),
+  spaceCount: z.number().int().nonnegative(),
+});
+export type AdminUserSummary = z.infer<typeof adminUserSummarySchema>;
+
+export const adminCreateUserSchema = z.object({
+  email: z.string().trim().email().max(255),
+  displayName: z.string().trim().min(1).max(120),
+  password: z.string().min(8, 'Password must be at least 8 characters').max(255),
+  role: userRoleSchema.default('user'),
+  householdId: entityIdSchema.nullable().optional(),
+  seedStarterZones: z.boolean().default(true),
+});
+export type AdminCreateUserInput = z.infer<typeof adminCreateUserSchema>;
+
+export const adminUpdateUserSchema = z.object({
+  email: z.string().trim().email().max(255).optional(),
+  displayName: z.string().trim().min(1).max(120).optional(),
+  role: userRoleSchema.optional(),
+  isActive: z.boolean().optional(),
+  householdId: entityIdSchema.nullable().optional(),
+});
+export type AdminUpdateUserInput = z.infer<typeof adminUpdateUserSchema>;
+
+export const adminResetPasswordSchema = z.object({
+  newPassword: z.string().min(8, 'Password must be at least 8 characters').max(255),
+});
+export type AdminResetPasswordInput = z.infer<typeof adminResetPasswordSchema>;
 
 // --- Spaces & Zones ---
 
@@ -327,6 +394,12 @@ export const assignTagInputSchema = z.object({
 });
 export type AssignTagInput = z.infer<typeof assignTagInputSchema>;
 
+export const updateQrTagSchema = z.object({
+  tagCode: tagCodeSchema.optional(),
+  label: z.string().trim().max(120).nullable().optional(),
+});
+export type UpdateQrTagInput = z.infer<typeof updateQrTagSchema>;
+
 export const tagResolutionSchema = z.object({
   tag: qrTagSchema,
   status: z.enum(['assigned', 'unassigned']),
@@ -404,6 +477,12 @@ export const createPlantEventSchema = z.object({
 });
 export type CreatePlantEventInput = z.infer<typeof createPlantEventSchema>;
 
+export const updatePlantEventSchema = z.object({
+  occurredAt: isoDatetimeSchema.optional(),
+  notes: z.string().trim().max(2000).nullable().optional(),
+});
+export type UpdatePlantEventInput = z.infer<typeof updatePlantEventSchema>;
+
 export const zoneBatchEventInputSchema = z.object({
   zoneId: entityIdSchema,
   eventType: z.enum(['water', 'feed']),
@@ -478,6 +557,11 @@ export const uploadPlantPhotoInputSchema = z.object({
   capturedAt: isoDatetimeSchema.optional(),
 });
 export type UploadPlantPhotoMetadata = z.infer<typeof uploadPlantPhotoInputSchema>;
+
+export const updatePlantPhotoSchema = z.object({
+  caption: z.string().trim().max(300).nullable(),
+});
+export type UpdatePlantPhotoInput = z.infer<typeof updatePlantPhotoSchema>;
 
 // --- Lineage & Comparison Rollups ---
 

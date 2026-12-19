@@ -124,10 +124,17 @@ export function PlantsListPage() {
             Seed plants, mothers, and multi-generation clones across your zones
           </p>
         </div>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" />
-          Add Plant
-        </Button>
+        <div className="flex items-center gap-2">
+          <Link to="/manage">
+            <Button size="sm" variant="secondary">
+              Genetics &amp; Runs
+            </Button>
+          </Link>
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" />
+            Add Plant
+          </Button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">

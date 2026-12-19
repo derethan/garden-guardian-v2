@@ -4,7 +4,10 @@ import { Toaster } from 'sonner';
 import { AppShell } from './components/layout/AppShell';
 import { AuthGuard } from './components/layout/AuthGuard';
 import { RepositoryProvider } from './data/RepositoryContext';
+import { AccountPage } from './features/account/AccountPage';
+import { AdminUsersPage } from './features/admin/AdminUsersPage';
 import { LoginPage } from './features/auth/LoginPage';
+import { ManageLibraryPage } from './features/manage/ManageLibraryPage';
 import { PhenoComparisonPage } from './features/pheno-hunt/PhenoComparisonPage';
 import { PlantDetailPage } from './features/plants/PlantDetailPage';
 import { PlantsListPage } from './features/plants/PlantsListPage';
@@ -38,6 +41,9 @@ export function App() {
                 <Route path="/tags" element={<TagManagementPage />} />
                 <Route path="/presets" element={<FeedPresetsPage />} />
                 <Route path="/compare" element={<PhenoComparisonPage />} />
+                <Route path="/manage" element={<ManageLibraryPage />} />
+                <Route path="/account" element={<AccountPage />} />
+                <Route path="/admin/users" element={<AdminUsersPage />} />
               </Route>
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

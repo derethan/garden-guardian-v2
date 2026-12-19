@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -7,15 +7,38 @@ import {
   Clock,
   Droplets,
   GitBranch,
+  Pencil,
   QrCode,
   Scissors,
   Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { computeDaysToRoot, computeFloweringDays } from '@gg/shared';
+import {
+  PLANT_ROLES,
+  PLANT_SEXES,
+  PLANT_STAGES,
+  PLANT_STATUSES,
+  computeDaysToRoot,
+  computeFloweringDays,
+  type PlantEvent,
+  type PlantRole,
+  type PlantSex,
+  type PlantStage,
+  type PlantStatus,
+} from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
-import { formatRelativeTime } from '../../lib/cn';
-import { Badge, Button, Card, stageTone, verdictTone } from '../../components/ui/primitives';
+import { formatRelativeTime, toLocalDatetimeInputValue } from '../../lib/cn';
+import { ModalDialog } from '../../components/ui/ModalDialog';
+import {
+  Badge,
+  Button,
+  Card,
+  Input,
+  Select,
+  Textarea,
+  stageTone,
+  verdictTone,
+} from '../../components/ui/primitives';
 import { TakeClonesWizard } from '../qr-tags/TakeClonesWizard';
 import { PhotoCaptureButton } from '../photos/PhotoCaptureButton';
 import { PhotoGallery } from '../photos/PhotoGallery';
@@ -27,6 +50,7 @@ type DetailTab = 'timeline' | 'evaluation' | 'lineage';
 export function PlantDetailPage() {
   const { plantId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { repository, mode } = useRepository();
   const queryClient = useQueryClient();
 
@@ -36,24 +60,45 @@ export function PlantDetailPage() {
   );
   const [cloneOpen, setCloneOpen] = useState(false);
 
+  // Edit Plant modal
+  const [editPlantOpen, setEditPlantOpen] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editZoneId, setEditZoneId] = useState('');
+  const [editRunId, setEditRunId] = useState('');
+  const [editStage, setEditStage] = useState<PlantStage>('veg');
+  const [editRole, setEditRole] = useState<PlantRole>('hunt');
+  const [editSex, setEditSex] = useState<PlantSex>('unknown');
+  const [editStatus, setEditStatus] = useState<PlantStatus>('active');
+  const [editNotes, setEditNotes] = useState('');
+
+  // Edit Event modal
+  const [editingEvent, setEditingEvent] = useState<PlantEvent | null>(null);
+  const [editEventNotes, setEditEventNotes] = useState('');
+  const [editEventTime, setEditEventTime] = useState('');
+
   const { data: plant, isLoading } = useQuery({
     queryKey: ['plant', plantId, mode],
     queryFn: () => repository.getPlant(plantId),
     enabled: Boolean(plantId),
   });
-
+  const { data: zones = [] } = useQuery({
+    queryKey: ['zones', mode],
+    queryFn: () => repository.listZones(),
+  });
+  const { data: runs = [] } = useQuery({
+    queryKey: ['growRuns', mode],
+    queryFn: () => repository.listGrowRuns(),
+  });
   const { data: events = [] } = useQuery({
     queryKey: ['events', plantId, mode],
     queryFn: () => repository.listPlantEvents(plantId),
     enabled: Boolean(plantId),
   });
-
   const { data: photos = [] } = useQuery({
     queryKey: ['photos', plantId, mode],
     queryFn: () => repository.listPlantPhotos(plantId),
     enabled: Boolean(plantId),
   });
-
   const { data: lineage = [] } = useQuery({
     queryKey: ['lineage', plantId, mode],
     queryFn: () => repository.getPlantLineage(plantId),
@@ -82,6 +127,55 @@ export function PlantDetailPage() {
     },
   });
 
+  const updatePlantMutation = useMutation({
+    mutationFn: () =>
+      repository.updatePlant(plantId, {
+        displayName: editName.trim(),
+        zoneId: editZoneId,
+        runId: editRunId || null,
+        stage: editStage,
+        role: editRole,
+        sex: editSex,
+        status: editStatus,
+        notes: editNotes.trim() || null,
+      }),
+    onSuccess: () => {
+      setEditPlantOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['plant', plantId] });
+      queryClient.invalidateQueries({ queryKey: ['plants'] });
+      queryClient.invalidateQueries({ queryKey: ['zones'] });
+      toast.success('Plant updated');
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Update failed'),
+  });
+
+  const deletePlantMutation = useMutation({
+    mutationFn: () => repository.deletePlant(plantId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['plants'] });
+      queryClient.invalidateQueries({ queryKey: ['zones'] });
+      toast.success('Plant deleted');
+      navigate('/plants', { replace: true });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Delete failed'),
+  });
+
+  const updateEventMutation = useMutation({
+    mutationFn: () => {
+      if (!editingEvent) throw new Error('No event selected');
+      return repository.updatePlantEvent(editingEvent.id, {
+        notes: editEventNotes.trim() || null,
+        occurredAt: editEventTime ? new Date(editEventTime).toISOString() : undefined,
+      });
+    },
+    onSuccess: () => {
+      setEditingEvent(null);
+      queryClient.invalidateQueries({ queryKey: ['events', plantId] });
+      toast.success('Event updated');
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to update event'),
+  });
+
   const deleteEventMutation = useMutation({
     mutationFn: (eventId: string) => repository.deletePlantEvent(eventId),
     onSuccess: () => {
@@ -97,6 +191,19 @@ export function PlantDetailPage() {
     setSearchParams(params, { replace: true });
   }
 
+  function openEditPlant() {
+    if (!plant) return;
+    setEditName(plant.displayName);
+    setEditZoneId(plant.zoneId);
+    setEditRunId(plant.runId ?? '');
+    setEditStage(plant.stage);
+    setEditRole(plant.role);
+    setEditSex(plant.sex);
+    setEditStatus(plant.status);
+    setEditNotes(plant.notes ?? '');
+    setEditPlantOpen(true);
+  }
+
   if (isLoading || !plant) {
     return <Card className="h-44 animate-pulse" />;
   }
@@ -106,13 +213,38 @@ export function PlantDetailPage() {
 
   return (
     <div className="space-y-5">
-      <Link
-        to="/plants"
-        className="inline-flex items-center gap-1.5 text-xs text-fg-muted hover:text-fg"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        Back to Plants
-      </Link>
+      <div className="flex items-center justify-between">
+        <Link
+          to="/plants"
+          className="inline-flex items-center gap-1.5 text-xs text-fg-muted hover:text-fg"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to Plants
+        </Link>
+        <div className="flex items-center gap-1.5">
+          <Button size="sm" variant="secondary" onClick={openEditPlant}>
+            <Pencil className="h-3.5 w-3.5" />
+            Edit Plant
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-rose-300"
+            onClick={() => {
+              if (
+                window.confirm(
+                  `Delete "${plant.displayName}" permanently? (Parents with clones are protected; mark as Culled/Archived instead.)`,
+                )
+              ) {
+                deletePlantMutation.mutate();
+              }
+            }}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Delete
+          </Button>
+        </div>
+      </div>
 
       <Card className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -139,6 +271,7 @@ export function PlantDetailPage() {
               {plant.zoneName} ({plant.spaceName})
               {rootDays !== null ? ` · Rooted in ${rootDays}d` : ''}
             </p>
+            {plant.notes ? <p className="mt-1.5 text-xs text-fg-muted">{plant.notes}</p> : null}
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -254,14 +387,28 @@ export function PlantDetailPage() {
                     </div>
                     {ev.notes ? <p className="text-fg-muted">{ev.notes}</p> : null}
                   </div>
-                  <button
-                    type="button"
-                    aria-label="Delete event"
-                    onClick={() => deleteEventMutation.mutate(ev.id)}
-                    className="rounded-lg p-1 text-fg-muted hover:text-rose-300 cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label="Edit event"
+                      onClick={() => {
+                        setEditingEvent(ev);
+                        setEditEventNotes(ev.notes ?? '');
+                        setEditEventTime(toLocalDatetimeInputValue(new Date(ev.occurredAt)));
+                      }}
+                      className="rounded-lg p-1 text-fg-muted hover:text-fg cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Delete event"
+                      onClick={() => deleteEventMutation.mutate(ev.id)}
+                      className="rounded-lg p-1 text-fg-muted hover:text-rose-300 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
               {events.length === 0 ? (
@@ -285,6 +432,133 @@ export function PlantDetailPage() {
         onClose={() => setCloneOpen(false)}
         motherPlant={plant}
       />
+
+      {/* Edit Plant Modal */}
+      <ModalDialog
+        open={editPlantOpen}
+        onClose={() => setEditPlantOpen(false)}
+        title={`Edit Plant — ${plant.displayName}`}
+      >
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-fg-muted">Display Name</label>
+            <Input value={editName} onChange={(e) => setEditName(e.target.value)} />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-fg-muted">Zone</label>
+              <Select value={editZoneId} onChange={(e) => setEditZoneId(e.target.value)}>
+                {zones.map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.name} ({z.spaceName})
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-fg-muted">Grow Run</label>
+              <Select value={editRunId} onChange={(e) => setEditRunId(e.target.value)}>
+                <option value="">None</option>
+                {runs.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-fg-muted">Stage</label>
+              <Select value={editStage} onChange={(e) => setEditStage(e.target.value as PlantStage)}>
+                {PLANT_STAGES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-fg-muted">Status</label>
+              <Select
+                value={editStatus}
+                onChange={(e) => setEditStatus(e.target.value as PlantStatus)}
+              >
+                {PLANT_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-fg-muted">Role</label>
+              <Select value={editRole} onChange={(e) => setEditRole(e.target.value as PlantRole)}>
+                {PLANT_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium text-fg-muted">Sex</label>
+              <Select value={editSex} onChange={(e) => setEditSex(e.target.value as PlantSex)}>
+                {PLANT_SEXES.map((sx) => (
+                  <option key={sx} value={sx}>
+                    {sx}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-fg-muted">Notes</label>
+            <Textarea rows={3} value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
+          </div>
+          <Button
+            className="w-full"
+            disabled={!editName.trim() || updatePlantMutation.isPending}
+            onClick={() => updatePlantMutation.mutate()}
+          >
+            Save Plant Changes
+          </Button>
+        </div>
+      </ModalDialog>
+
+      {/* Edit Event Modal */}
+      <ModalDialog
+        open={Boolean(editingEvent)}
+        onClose={() => setEditingEvent(null)}
+        title={`Edit ${editingEvent?.eventType.replace('_', ' ') ?? 'Event'}`}
+        variant="center"
+      >
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-fg-muted">Timestamp</label>
+            <Input
+              type="datetime-local"
+              value={editEventTime}
+              onChange={(e) => setEditEventTime(e.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-xs font-medium text-fg-muted">Notes</label>
+            <Textarea
+              rows={3}
+              value={editEventNotes}
+              onChange={(e) => setEditEventNotes(e.target.value)}
+            />
+          </div>
+          <Button
+            className="w-full"
+            disabled={updateEventMutation.isPending}
+            onClick={() => updateEventMutation.mutate()}
+          >
+            Save Event
+          </Button>
+        </div>
+      </ModalDialog>
     </div>
   );
 }
