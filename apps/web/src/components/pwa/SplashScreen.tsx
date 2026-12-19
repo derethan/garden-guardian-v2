@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useRepository } from '../../data/RepositoryContext';
 
 const SPLASH_SHOWN_KEY = 'gg_v2_splash_shown';
-const MIN_DISPLAY_MS = 900;
+const MIN_DISPLAY_MS = 2250;
+const REDUCED_MIN_DISPLAY_MS = 600;
 const FADE_OUT_MS = 350;
 
 export function SplashScreen() {
@@ -23,7 +24,10 @@ export function SplashScreen() {
     const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const timer = window.setTimeout(() => setMinElapsed(true), reduced ? 250 : MIN_DISPLAY_MS);
+    const timer = window.setTimeout(
+      () => setMinElapsed(true),
+      reduced ? REDUCED_MIN_DISPLAY_MS : MIN_DISPLAY_MS,
+    );
     return () => window.clearTimeout(timer);
   }, [visible]);
 
