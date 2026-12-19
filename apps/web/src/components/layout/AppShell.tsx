@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
+  Dna,
   FlaskConical,
   LayoutGrid,
   LogOut,
+  Menu,
   QrCode,
   RotateCcw,
   Shield,
@@ -15,6 +17,7 @@ import {
 import { toast } from 'sonner';
 import { useRepository } from '../../data/RepositoryContext';
 import { cn } from '../../lib/cn';
+import { ModalDialog } from '../ui/ModalDialog';
 import { Button } from '../ui/primitives';
 import { QrScannerModal } from '../../features/qr-tags/QrScannerModal';
 
@@ -31,6 +34,7 @@ export function AppShell() {
   } = useRepository();
   const navigate = useNavigate();
   const [scannerOpen, setScannerOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   async function handleLogout() {
     await logout();
@@ -137,7 +141,7 @@ export function AppShell() {
             <TopNavItem to="/" label="Zones" end />
             <TopNavItem to="/plants" label="Plants" />
             <TopNavItem to="/compare" label="Compare" />
-            <TopNavItem to="/manage" label="Library" />
+            <TopNavItem to="/manage" label="Genetics" />
             <TopNavItem to="/presets" label="Presets" />
             <TopNavItem to="/tags" label="QR Tags" />
             {user?.role === 'admin' ? <TopNavItem to="/admin/users" label="Users" /> : null}
@@ -148,33 +152,15 @@ export function AppShell() {
               <QrCode className="h-4 w-4" />
               <span className="hidden sm:inline">Scan QR</span>
             </Button>
-            {user?.role === 'admin' ? (
-              <Link
-                to="/admin/users"
-                aria-label="Admin Users"
-                className="flex h-9 w-9 items-center justify-center rounded-xl text-violet-300 hover:bg-surface-elevated md:hidden"
-              >
-                <Shield className="h-4 w-4" />
-              </Link>
-            ) : null}
-            <Link
-              to="/account"
-              aria-label="Account Settings"
-              className="flex h-9 w-9 items-center justify-center rounded-xl text-fg-muted hover:bg-surface-elevated hover:text-fg"
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-9 w-9"
+              aria-label="Open menu"
+              onClick={() => setMenuOpen(true)}
             >
-              <User className="h-4 w-4" />
-            </Link>
-            {mode === 'api' ? (
-              <Button
-                size="icon"
-                variant="ghost"
-                className="h-9 w-9"
-                aria-label="Sign out"
-                onClick={() => void handleLogout()}
-              >
-                <LogOut className="h-4 w-4" />
-              </Button>
-            ) : null}
+              <Menu className="h-5 w-5" />
+            </Button>
           </div>
         </div>
       </header>
@@ -204,8 +190,110 @@ export function AppShell() {
         </div>
       </nav>
 
-      {/* Quick Presets shortcut link on mobile via Zones/Tags; also accessible at /presets */}
       <QrScannerModal open={scannerOpen} onClose={() => setScannerOpen(false)} />
+
+      <ModalDialog
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        title="Navigation Menu"
+        subtitle="Jump directly to any section of Garden Guardian"
+        variant="center"
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <div className="px-1 text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
+              Growing &amp; Pheno Hunting
+            </div>
+            <MenuLink
+              to="/"
+              end
+              icon={<LayoutGrid className="h-4 w-4 text-emerald-400" />}
+              label="Grow Zones"
+              description="Spaces, tents, and batch watering/feeding"
+              onClick={() => setMenuOpen(false)}
+            />
+            <MenuLink
+              to="/plants"
+              icon={<Sprout className="h-4 w-4 text-emerald-400" />}
+              label="Plants"
+              description="Seed plants, mothers, and clones"
+              onClick={() => setMenuOpen(false)}
+            />
+            <MenuLink
+              to="/manage"
+              icon={<Dna className="h-4 w-4 text-emerald-400" />}
+              label="Genetics & Runs"
+              description="Manage cultivars, phenotypes, and grow runs"
+              onClick={() => setMenuOpen(false)}
+            />
+            <MenuLink
+              to="/compare"
+              icon={<BarChart3 className="h-4 w-4 text-emerald-400" />}
+              label="Pheno Comparison"
+              description="Compare scores, yields, and keeper verdicts"
+              onClick={() => setMenuOpen(false)}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="px-1 text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
+              Tools
+            </div>
+            <MenuLink
+              to="/presets"
+              icon={<FlaskConical className="h-4 w-4 text-sky-400" />}
+              label="Feed Presets"
+              description="Saved nutrient recipes and target pH/EC/PPM"
+              onClick={() => setMenuOpen(false)}
+            />
+            <MenuLink
+              to="/tags"
+              icon={<Tag className="h-4 w-4 text-sky-400" />}
+              label="QR Tags"
+              description="Generate, label, and print reusable pot stakes"
+              onClick={() => setMenuOpen(false)}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="px-1 text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
+              Account
+            </div>
+            <MenuLink
+              to="/account"
+              icon={<User className="h-4 w-4 text-fg-muted" />}
+              label="Account & Security"
+              description={user?.email ?? 'Profile, password, and active sessions'}
+              onClick={() => setMenuOpen(false)}
+            />
+            {user?.role === 'admin' ? (
+              <MenuLink
+                to="/admin/users"
+                icon={<Shield className="h-4 w-4 text-violet-300" />}
+                label="Admin Users"
+                description="Manage users, roles, and shared households"
+                onClick={() => setMenuOpen(false)}
+              />
+            ) : null}
+          </div>
+
+          {mode === 'api' ? (
+            <div className="border-t border-border-subtle pt-3">
+              <Button
+                variant="outline"
+                className="w-full justify-start text-rose-300 hover:bg-rose-950/30"
+                onClick={() => {
+                  setMenuOpen(false);
+                  void handleLogout();
+                }}
+              >
+                <LogOut className="h-4 w-4" />
+                Sign Out
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </ModalDialog>
     </div>
   );
 }
@@ -253,6 +341,46 @@ function MobileNavItem({
     >
       {icon}
       <span>{label}</span>
+    </NavLink>
+  );
+}
+
+function MenuLink({
+  to,
+  icon,
+  label,
+  description,
+  end,
+  onClick,
+}: {
+  to: string;
+  icon: React.ReactNode;
+  label: string;
+  description: string;
+  end?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <NavLink
+      to={to}
+      end={end}
+      onClick={onClick}
+      className={({ isActive }) =>
+        cn(
+          'flex items-center gap-3 rounded-xl border px-3 py-2.5 transition',
+          isActive
+            ? 'border-emerald-500/40 bg-emerald-500/10 text-fg'
+            : 'border-border-subtle bg-bg hover:border-emerald-500/30 hover:bg-surface-elevated',
+        )
+      }
+    >
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-elevated">
+        {icon}
+      </div>
+      <div className="min-w-0">
+        <div className="text-sm font-semibold text-fg">{label}</div>
+        <div className="truncate text-xs text-fg-muted">{description}</div>
+      </div>
     </NavLink>
   );
 }

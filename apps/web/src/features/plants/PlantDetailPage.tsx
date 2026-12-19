@@ -60,6 +60,11 @@ export function PlantDetailPage() {
   );
   const [cloneOpen, setCloneOpen] = useState(false);
 
+  // Delete Plant modal (with optional unused phenotype/cultivar cleanup)
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteUnusedPheno, setDeleteUnusedPheno] = useState(false);
+  const [deleteUnusedCultivar, setDeleteUnusedCultivar] = useState(false);
+
   // Edit Plant modal
   const [editPlantOpen, setEditPlantOpen] = useState(false);
   const [editName, setEditName] = useState('');
@@ -104,6 +109,26 @@ export function PlantDetailPage() {
     queryFn: () => repository.getPlantLineage(plantId),
     enabled: Boolean(plantId) && activeTab === 'lineage',
   });
+  const { data: samePhenoPlants = [] } = useQuery({
+    queryKey: ['plants', 'byPheno', plant?.phenotypeId, mode],
+    queryFn: () => repository.listPlants({ phenotypeId: plant!.phenotypeId }),
+    enabled: deleteOpen && Boolean(plant?.phenotypeId),
+  });
+  const { data: sameCultivarPhenos = [] } = useQuery({
+    queryKey: ['phenotypes', 'byCultivar', plant?.cultivarId, mode],
+    queryFn: () => repository.listPhenotypes(plant!.cultivarId),
+    enabled: deleteOpen && Boolean(plant?.cultivarId),
+  });
+
+  const isLastPlantOfPheno =
+    deleteOpen &&
+    Boolean(plant) &&
+    samePhenoPlants.length > 0 &&
+    samePhenoPlants.every((p) => p.id === plant!.id);
+  const isLastPhenoOfCultivar =
+    isLastPlantOfPheno &&
+    sameCultivarPhenos.length > 0 &&
+    sameCultivarPhenos.every((ph) => ph.id === plant!.phenotypeId);
 
   const quickWaterMutation = useMutation({
     mutationFn: () =>
@@ -150,11 +175,33 @@ export function PlantDetailPage() {
   });
 
   const deletePlantMutation = useMutation({
-    mutationFn: () => repository.deletePlant(plantId),
-    onSuccess: () => {
+    mutationFn: async () => {
+      await repository.deletePlant(plantId);
+      const removed: string[] = [];
+      if (plant && isLastPlantOfPheno && deleteUnusedPheno) {
+        await repository.deletePhenotype(plant.phenotypeId);
+        removed.push(`phenotype ${plant.phenotypeCode}`);
+        if (isLastPhenoOfCultivar && deleteUnusedCultivar) {
+          await repository.deleteCultivar(plant.cultivarId);
+          removed.push(`cultivar ${plant.cultivarName}`);
+        }
+      }
+      return removed;
+    },
+    onSuccess: (removed) => {
+      setDeleteOpen(false);
       queryClient.invalidateQueries({ queryKey: ['plants'] });
       queryClient.invalidateQueries({ queryKey: ['zones'] });
-      toast.success('Plant deleted');
+      if (removed.length > 0) {
+        queryClient.invalidateQueries({ queryKey: ['phenotypes'] });
+        queryClient.invalidateQueries({ queryKey: ['cultivars'] });
+        queryClient.invalidateQueries({ queryKey: ['phenoComparison'] });
+      }
+      toast.success(
+        removed.length > 0
+          ? `Plant deleted (also removed ${removed.join(' and ')})`
+          : 'Plant deleted',
+      );
       navigate('/plants', { replace: true });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : 'Delete failed'),
@@ -231,13 +278,9 @@ export function PlantDetailPage() {
             variant="ghost"
             className="text-rose-300"
             onClick={() => {
-              if (
-                window.confirm(
-                  `Delete "${plant.displayName}" permanently? (Parents with clones are protected; mark as Culled/Archived instead.)`,
-                )
-              ) {
-                deletePlantMutation.mutate();
-              }
+              setDeleteUnusedPheno(false);
+              setDeleteUnusedCultivar(false);
+              setDeleteOpen(true);
             }}
           >
             <Trash2 className="h-3.5 w-3.5" />
@@ -557,6 +600,74 @@ export function PlantDetailPage() {
           >
             Save Event
           </Button>
+        </div>
+      </ModalDialog>
+
+      {/* Delete Plant Modal */}
+      <ModalDialog
+        open={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        title={`Delete "${plant.displayName}"?`}
+        subtitle="Parents with descendant clones are protected; mark them Culled or Archived instead."
+        variant="center"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-fg-muted">
+            This permanently deletes this plant instance along with its events, evaluation, and
+            photos.
+          </p>
+
+          {isLastPlantOfPheno ? (
+            <div className="space-y-2.5 rounded-xl border border-amber-500/30 bg-amber-950/20 p-3.5 text-xs">
+              <div className="font-medium text-amber-200">
+                This is the last plant using phenotype{' '}
+                <span className="font-mono font-bold">{plant.phenotypeCode}</span>.
+              </div>
+              <label className="flex cursor-pointer items-center gap-2 text-fg">
+                <input
+                  type="checkbox"
+                  checked={deleteUnusedPheno}
+                  onChange={(e) => {
+                    setDeleteUnusedPheno(e.target.checked);
+                    if (!e.target.checked) setDeleteUnusedCultivar(false);
+                  }}
+                  className="h-4 w-4 accent-emerald-500"
+                />
+                <span>
+                  Also delete unused phenotype{' '}
+                  <strong className="font-mono">{plant.phenotypeCode}</strong>
+                </span>
+              </label>
+
+              {isLastPhenoOfCultivar && deleteUnusedPheno ? (
+                <label className="flex cursor-pointer items-center gap-2 pl-6 text-fg">
+                  <input
+                    type="checkbox"
+                    checked={deleteUnusedCultivar}
+                    onChange={(e) => setDeleteUnusedCultivar(e.target.checked)}
+                    className="h-4 w-4 accent-emerald-500"
+                  />
+                  <span>
+                    Also delete unused cultivar <strong>{plant.cultivarName}</strong>
+                  </span>
+                </label>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setDeleteOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              disabled={deletePlantMutation.isPending}
+              onClick={() => deletePlantMutation.mutate()}
+            >
+              <Trash2 className="h-4 w-4" />
+              {deletePlantMutation.isPending ? 'Deleting…' : 'Delete Plant'}
+            </Button>
+          </div>
         </div>
       </ModalDialog>
     </div>
