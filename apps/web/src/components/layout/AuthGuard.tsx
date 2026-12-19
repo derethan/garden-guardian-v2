@@ -1,5 +1,4 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { Sprout } from 'lucide-react';
 import { useRepository } from '../../data/RepositoryContext';
 
 export function AuthGuard() {
@@ -9,8 +8,12 @@ export function AuthGuard() {
   if (authLoading) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-bg text-fg-muted">
-        <Sprout className="h-8 w-8 animate-pulse text-emerald-400" />
-        <p className="text-sm">Loading Garden Guardian…</p>
+        <img
+          src={`${import.meta.env.BASE_URL}icons/pwa-192x192.png`}
+          alt="Garden Guardian"
+          className="h-14 w-14 animate-pulse"
+        />
+        <p className="text-xs">Loading Garden Guardian…</p>
       </div>
     );
   }

@@ -16,8 +16,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
-      includeAssets: ['icons/icon.svg'],
+      registerType: 'prompt',
+      includeAssets: ['icons/favicon.ico', 'icons/apple-touch-icon.png', 'icons/icon.svg'],
       manifest: {
         name: 'Garden Guardian v2',
         short_name: 'GardenGuardian',
@@ -29,10 +29,22 @@ export default defineConfig({
         scope: base,
         icons: [
           {
-            src: 'icons/icon.svg',
-            sizes: 'any',
-            type: 'image/svg+xml',
-            purpose: 'any maskable',
+            src: 'icons/pwa-192x192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: 'icons/pwa-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: 'icons/pwa-maskable-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
           },
         ],
       },

@@ -3,6 +3,8 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
 import { AppShell } from './components/layout/AppShell';
 import { AuthGuard } from './components/layout/AuthGuard';
+import { PwaBanners } from './components/pwa/PwaBanners';
+import { SplashScreen } from './components/pwa/SplashScreen';
 import { RepositoryProvider } from './data/RepositoryContext';
 import { AccountPage } from './features/account/AccountPage';
 import { AdminUsersPage } from './features/admin/AdminUsersPage';
@@ -49,6 +51,8 @@ export function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
+        <SplashScreen />
+        <PwaBanners />
         <Toaster theme="dark" position="top-center" richColors />
       </RepositoryProvider>
     </QueryClientProvider>
