@@ -125,9 +125,11 @@ export function AppShell() {
       <header className="no-print sticky top-0 z-30 border-b border-border-subtle bg-bg/90 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
           <Link to="/" className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-              <Sprout className="h-4 w-4" />
-            </div>
+            <img
+              src={`${import.meta.env.BASE_URL}icons/pwa-192x192.png`}
+              alt="Garden Guardian"
+              className="h-8 w-8 object-contain"
+            />
             <span className="font-bold tracking-tight text-fg">Garden Guardian</span>
           </Link>
 
