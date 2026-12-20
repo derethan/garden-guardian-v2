@@ -17,7 +17,16 @@ import type { Space, ZoneWithStats } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
 import { formatRelativeTime } from '../../lib/cn';
 import { ModalDialog } from '../../components/ui/ModalDialog';
-import { Badge, Button, Card, Input, Select, Textarea } from '../../components/ui/primitives';
+import {
+  Badge,
+  Button,
+  Card,
+  FormAlert,
+  FormField,
+  Input,
+  Select,
+  Textarea,
+} from '../../components/ui/primitives';
 import { ZoneBatchActionSheet } from './ZoneBatchActionSheet';
 
 export function ZonesPage() {
@@ -51,17 +60,20 @@ export function ZonesPage() {
   const [zoneName, setZoneName] = useState('');
   const [zoneDesc, setZoneDesc] = useState('');
   const [zoneSpaceId, setZoneSpaceId] = useState('');
+  const [zoneErrors, setZoneErrors] = useState<{ name?: string; spaceId?: string }>({});
 
   // Spaces Manager Modal
   const [spacesOpen, setSpacesOpen] = useState(false);
   const [editingSpace, setEditingSpace] = useState<Space | null>(null);
   const [spaceName, setSpaceName] = useState('');
   const [spaceDesc, setSpaceDesc] = useState('');
+  const [spaceError, setSpaceError] = useState<string | undefined>();
 
   function openZoneModal(editing: ZoneWithStats | null) {
     setZoneName(editing?.name ?? '');
     setZoneDesc(editing?.description ?? '');
     setZoneSpaceId(editing?.spaceId ?? spaces[0]?.id ?? '');
+    setZoneErrors({});
     setZoneModal({ open: true, editing });
   }
 
@@ -293,44 +305,67 @@ export function ZonesPage() {
         open={zoneModal.open}
         onClose={() => setZoneModal({ open: false, editing: null })}
         title={zoneModal.editing ? `Edit Zone — ${zoneModal.editing.name}` : 'Add Grow Zone'}
+        subtitle="Fields marked with * are required"
         variant="center"
       >
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Space</label>
-            <Select value={zoneSpaceId} onChange={(e) => setZoneSpaceId(e.target.value)}>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            const next: { name?: string; spaceId?: string } = {};
+            if (!(zoneSpaceId || spaces[0]?.id)) next.spaceId = 'Create or select a grow space first.';
+            if (!zoneName.trim()) next.name = 'Enter a zone name (e.g. Veg Tent, Flower Tent).';
+            if (Object.keys(next).length > 0) {
+              setZoneErrors(next);
+              return;
+            }
+            setZoneErrors({});
+            saveZoneMutation.mutate();
+          }}
+          className="space-y-3"
+        >
+          {Object.keys(zoneErrors).length > 0 ? (
+            <FormAlert tone="error" message="Please complete the required fields below." />
+          ) : null}
+          <FormField label="Space" required error={zoneErrors.spaceId}>
+            <Select
+              error={Boolean(zoneErrors.spaceId)}
+              value={zoneSpaceId}
+              onChange={(e) => {
+                setZoneSpaceId(e.target.value);
+                setZoneErrors((p) => ({ ...p, spaceId: undefined }));
+              }}
+            >
               {spaces.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
                 </option>
               ))}
             </Select>
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Zone Name</label>
+          </FormField>
+          <FormField label="Zone Name" required error={zoneErrors.name}>
             <Input
+              error={Boolean(zoneErrors.name)}
               value={zoneName}
-              onChange={(e) => setZoneName(e.target.value)}
+              onChange={(e) => {
+                setZoneName(e.target.value);
+                setZoneErrors((p) => ({ ...p, name: undefined }));
+              }}
               placeholder="e.g., 2x4 Auto Tent"
             />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Description</label>
+          </FormField>
+          <FormField label="Description" helperText="Optional tent dimensions, lighting, or notes.">
             <Textarea
               rows={2}
               value={zoneDesc}
               onChange={(e) => setZoneDesc(e.target.value)}
               placeholder="Optional tent dimensions, lighting, or environment notes..."
             />
-          </div>
-          <Button
-            className="w-full"
-            disabled={!zoneName.trim() || saveZoneMutation.isPending}
-            onClick={() => saveZoneMutation.mutate()}
-          >
+          </FormField>
+          <Button type="submit" className="w-full" disabled={saveZoneMutation.isPending}>
             {zoneModal.editing ? 'Save Zone' : 'Create Zone'}
           </Button>
-        </div>
+        </form>
       </ModalDialog>
 
       {/* Spaces Manager Modal */}
@@ -341,32 +376,48 @@ export function ZonesPage() {
           setEditingSpace(null);
           setSpaceName('');
           setSpaceDesc('');
+          setSpaceError(undefined);
         }}
         title="Manage Grow Spaces"
         subtitle="Top-level rooms or buildings that contain your Zones"
       >
         <div className="space-y-4">
-          <div className="space-y-2 rounded-xl border border-border-subtle bg-bg p-3">
+          <form
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!spaceName.trim()) {
+                setSpaceError('Enter a name for this space (e.g. Indoor Grow).');
+                return;
+              }
+              setSpaceError(undefined);
+              saveSpaceMutation.mutate();
+            }}
+            className="space-y-2.5 rounded-xl border border-border-subtle bg-bg p-3"
+          >
             <div className="text-xs font-semibold text-fg">
               {editingSpace ? `Editing: ${editingSpace.name}` : 'Add New Space'}
             </div>
-            <Input
-              value={spaceName}
-              onChange={(e) => setSpaceName(e.target.value)}
-              placeholder="e.g., Basement Grow or Outdoor Greenhouse"
-            />
-            <Input
-              value={spaceDesc}
-              onChange={(e) => setSpaceDesc(e.target.value)}
-              placeholder="Optional description"
-            />
+            <FormField label="Space Name" required error={spaceError}>
+              <Input
+                error={Boolean(spaceError)}
+                value={spaceName}
+                onChange={(e) => {
+                  setSpaceName(e.target.value);
+                  setSpaceError(undefined);
+                }}
+                placeholder="e.g., Basement Grow or Outdoor Greenhouse"
+              />
+            </FormField>
+            <FormField label="Description">
+              <Input
+                value={spaceDesc}
+                onChange={(e) => setSpaceDesc(e.target.value)}
+                placeholder="Optional description"
+              />
+            </FormField>
             <div className="flex gap-2">
-              <Button
-                size="sm"
-                className="flex-1"
-                disabled={!spaceName.trim() || saveSpaceMutation.isPending}
-                onClick={() => saveSpaceMutation.mutate()}
-              >
+              <Button type="submit" size="sm" className="flex-1" disabled={saveSpaceMutation.isPending}>
                 {editingSpace ? 'Update Space' : 'Create Space'}
               </Button>
               {editingSpace ? (
@@ -377,13 +428,14 @@ export function ZonesPage() {
                     setEditingSpace(null);
                     setSpaceName('');
                     setSpaceDesc('');
+                    setSpaceError(undefined);
                   }}
                 >
                   Cancel
                 </Button>
               ) : null}
             </div>
-          </div>
+          </form>
 
           <div className="space-y-2">
             {spaces.map((sp) => (

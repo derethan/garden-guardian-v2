@@ -17,6 +17,8 @@ import {
   Badge,
   Button,
   Card,
+  FormAlert,
+  FormField,
   Input,
   Select,
   Textarea,
@@ -71,12 +73,14 @@ export function ManageLibraryPage() {
   const [rName, setRName] = useState('');
   const [rStatus, setRStatus] = useState<RunStatus>('active');
   const [rNotes, setRNotes] = useState('');
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   function openCultivar(editing: Cultivar | null) {
     setCName(editing?.name ?? '');
     setCBreeder(editing?.breeder ?? '');
     setCLineage(editing?.lineageNotes ?? '');
     setCNotes(editing?.notes ?? '');
+    setFormErrors({});
     setCultivarModal({ open: true, editing });
   }
 
@@ -85,6 +89,7 @@ export function ManageLibraryPage() {
     setPCode(editing?.code ?? '');
     setPVerdict(editing?.verdict ?? 'evaluating');
     setPNotes(editing?.notes ?? '');
+    setFormErrors({});
     setPhenoModal({ open: true, editing });
   }
 
@@ -92,6 +97,7 @@ export function ManageLibraryPage() {
     setRName(editing?.name ?? '');
     setRStatus(editing?.status ?? 'active');
     setRNotes(editing?.notes ?? '');
+    setFormErrors({});
     setRunModal({ open: true, editing });
   }
 
@@ -354,29 +360,47 @@ export function ManageLibraryPage() {
         open={cultivarModal.open}
         onClose={() => setCultivarModal({ open: false, editing: null })}
         title={cultivarModal.editing ? 'Edit Cultivar' : 'New Cultivar'}
+        subtitle="Fields marked with * are required"
         variant="center"
       >
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Name</label>
-            <Input value={cName} onChange={(e) => setCName(e.target.value)} placeholder="Blue Dream F2" />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Breeder / Source</label>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!cName.trim()) {
+              setFormErrors({ cName: 'Enter a strain / cultivar name.' });
+              return;
+            }
+            setFormErrors({});
+            saveCultivar.mutate();
+          }}
+          className="space-y-3"
+        >
+          {formErrors.cName ? <FormAlert tone="error" message={formErrors.cName} /> : null}
+          <FormField label="Cultivar / Strain Name" required error={formErrors.cName}>
+            <Input
+              error={Boolean(formErrors.cName)}
+              value={cName}
+              onChange={(e) => {
+                setCName(e.target.value);
+                setFormErrors({});
+              }}
+              placeholder="Blue Dream F2"
+            />
+          </FormField>
+          <FormField label="Breeder / Source">
             <Input value={cBreeder} onChange={(e) => setCBreeder(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Genetic Lineage</label>
+          </FormField>
+          <FormField label="Genetic Lineage">
             <Input value={cLineage} onChange={(e) => setCLineage(e.target.value)} placeholder="Parent A x Parent B" />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Notes</label>
+          </FormField>
+          <FormField label="Notes">
             <Textarea rows={2} value={cNotes} onChange={(e) => setCNotes(e.target.value)} />
-          </div>
-          <Button className="w-full" disabled={!cName.trim() || saveCultivar.isPending} onClick={() => saveCultivar.mutate()}>
+          </FormField>
+          <Button type="submit" className="w-full" disabled={saveCultivar.isPending}>
             Save Cultivar
           </Button>
-        </div>
+        </form>
       </ModalDialog>
 
       {/* Phenotype Modal */}
@@ -384,28 +408,58 @@ export function ManageLibraryPage() {
         open={phenoModal.open}
         onClose={() => setPhenoModal({ open: false, editing: null })}
         title={phenoModal.editing ? 'Edit Phenotype' : 'New Phenotype'}
+        subtitle="Fields marked with * are required"
         variant="center"
       >
-        <div className="space-y-3">
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            const next: Record<string, string> = {};
+            if (!phenoModal.editing && !(pCultivarId || cultivars[0]?.id)) {
+              next.pCultivarId = 'Create a cultivar first before adding a phenotype.';
+            }
+            if (!pCode.trim()) next.pCode = 'Enter a short phenotype code (e.g. BD-04).';
+            if (Object.keys(next).length > 0) {
+              setFormErrors(next);
+              return;
+            }
+            setFormErrors({});
+            savePheno.mutate();
+          }}
+          className="space-y-3"
+        >
+          {Object.keys(formErrors).length > 0 ? (
+            <FormAlert tone="error" message="Please complete the required fields below." />
+          ) : null}
           {!phenoModal.editing ? (
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Cultivar</label>
-              <Select value={pCultivarId} onChange={(e) => setPCultivarId(e.target.value)}>
+            <FormField label="Cultivar" required error={formErrors.pCultivarId}>
+              <Select
+                error={Boolean(formErrors.pCultivarId)}
+                value={pCultivarId}
+                onChange={(e) => setPCultivarId(e.target.value)}
+              >
                 {cultivars.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
                 ))}
               </Select>
-            </div>
+            </FormField>
           ) : null}
           <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Pheno Code</label>
-              <Input value={pCode} onChange={(e) => setPCode(e.target.value)} placeholder="BD-04" />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Verdict</label>
+            <FormField label="Pheno Code" required error={formErrors.pCode}>
+              <Input
+                error={Boolean(formErrors.pCode)}
+                value={pCode}
+                onChange={(e) => {
+                  setPCode(e.target.value);
+                  setFormErrors((prev) => ({ ...prev, pCode: '' }));
+                }}
+                placeholder="BD-04"
+              />
+            </FormField>
+            <FormField label="Verdict">
               <Select value={pVerdict} onChange={(e) => setPVerdict(e.target.value as PhenoVerdict)}>
                 {PHENO_VERDICTS.map((v) => (
                   <option key={v} value={v}>
@@ -413,16 +467,15 @@ export function ManageLibraryPage() {
                   </option>
                 ))}
               </Select>
-            </div>
+            </FormField>
           </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Summary Notes</label>
+          <FormField label="Summary Notes">
             <Textarea rows={2} value={pNotes} onChange={(e) => setPNotes(e.target.value)} />
-          </div>
-          <Button className="w-full" disabled={!pCode.trim() || savePheno.isPending} onClick={() => savePheno.mutate()}>
+          </FormField>
+          <Button type="submit" className="w-full" disabled={savePheno.isPending}>
             Save Phenotype
           </Button>
-        </div>
+        </form>
       </ModalDialog>
 
       {/* Grow Run Modal */}
@@ -430,15 +483,35 @@ export function ManageLibraryPage() {
         open={runModal.open}
         onClose={() => setRunModal({ open: false, editing: null })}
         title={runModal.editing ? 'Edit Grow Run' : 'New Grow Run'}
+        subtitle="Fields marked with * are required"
         variant="center"
       >
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Run Name</label>
-            <Input value={rName} onChange={(e) => setRName(e.target.value)} placeholder="Winter 2026 Hunt" />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Status</label>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!rName.trim()) {
+              setFormErrors({ rName: 'Enter a grow run name (e.g. Winter 2026 Hunt).' });
+              return;
+            }
+            setFormErrors({});
+            saveRun.mutate();
+          }}
+          className="space-y-3"
+        >
+          {formErrors.rName ? <FormAlert tone="error" message={formErrors.rName} /> : null}
+          <FormField label="Run Name" required error={formErrors.rName}>
+            <Input
+              error={Boolean(formErrors.rName)}
+              value={rName}
+              onChange={(e) => {
+                setRName(e.target.value);
+                setFormErrors({});
+              }}
+              placeholder="Winter 2026 Hunt"
+            />
+          </FormField>
+          <FormField label="Status">
             <Select value={rStatus} onChange={(e) => setRStatus(e.target.value as RunStatus)}>
               {RUN_STATUSES.map((s) => (
                 <option key={s} value={s}>
@@ -446,15 +519,14 @@ export function ManageLibraryPage() {
                 </option>
               ))}
             </Select>
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Notes</label>
+          </FormField>
+          <FormField label="Notes">
             <Textarea rows={2} value={rNotes} onChange={(e) => setRNotes(e.target.value)} />
-          </div>
-          <Button className="w-full" disabled={!rName.trim() || saveRun.isPending} onClick={() => saveRun.mutate()}>
+          </FormField>
+          <Button type="submit" className="w-full" disabled={saveRun.isPending}>
             Save Grow Run
           </Button>
-        </div>
+        </form>
       </ModalDialog>
     </div>
   );

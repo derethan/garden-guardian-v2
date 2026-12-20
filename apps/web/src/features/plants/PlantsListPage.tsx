@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, QrCode, Search, Sprout } from 'lucide-react';
+import { Dna, Plus, QrCode, Search, Sprout } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   PLANT_ROLES,
@@ -19,11 +19,59 @@ import {
   Badge,
   Button,
   Card,
+  FormAlert,
+  FormField,
   Input,
   Select,
   stageTone,
   verdictTone,
 } from '../../components/ui/primitives';
+
+type GeneticsMode = 'existing' | 'new';
+
+interface PlantFormErrors {
+  displayName?: string;
+  phenotypeId?: string;
+  newCultivarName?: string;
+  newPhenoCode?: string;
+  zoneId?: string;
+}
+
+function deriveGeneticsFromPlantName(rawName: string): { cultivar: string; code: string } {
+  const trimmed = rawName.trim();
+  if (!trimmed) return { cultivar: '', code: '' };
+
+  // Extract trailing/inline pheno number like "#4" or "#12"
+  const numMatch = trimmed.match(/#\s*(\d{1,3})\b/);
+  const numPart = numMatch?.[1] ? numMatch[1].padStart(2, '0') : '01';
+
+  // Strip parentheticals like "(Mother)" and "#4" suffix to get clean strain name
+  const cultivar = trimmed
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/#\s*\d+\b/g, ' ')
+    .replace(/[-–—]\s*(mother|mom|clone|cut|seed|backup)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!cultivar) return { cultivar: '', code: '' };
+
+  const words = cultivar.split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w));
+  let prefix = '';
+  if (words.length >= 2) {
+    prefix = words
+      .slice(0, 3)
+      .map((w) => w.replace(/[^A-Za-z0-9]/g, '')[0] ?? '')
+      .join('');
+  } else {
+    prefix = (words[0] ?? '').replace(/[^A-Za-z0-9]/g, '').slice(0, 3);
+  }
+
+  const cleanPrefix = prefix.toUpperCase() || 'PH';
+  return {
+    cultivar,
+    code: `${cleanPrefix}-${numPart}`,
+  };
+}
 
 export function PlantsListPage() {
   const { repository, mode } = useRepository();
@@ -63,23 +111,73 @@ export function PlantsListPage() {
 
   // Create Plant Modal state
   const [createOpen, setCreateOpen] = useState(false);
+  const [geneticsMode, setGeneticsMode] = useState<GeneticsMode>('existing');
   const [displayName, setDisplayName] = useState('');
   const [phenotypeId, setPhenotypeId] = useState('');
-  const [zoneId, setZoneId] = useState('');
-  const [runId, setRunId] = useState('');
-  const [stage, setStage] = useState<PlantStage>('germination');
-  const [role, setRole] = useState<PlantRole>('hunt');
-  const [sex, setSex] = useState<PlantSex>('unknown');
-
-  // Quick Create Cultivar/Phenotype inline
   const [newCultivarName, setNewCultivarName] = useState('');
   const [newPhenoCode, setNewPhenoCode] = useState('');
+  const [cultivarTouched, setCultivarTouched] = useState(false);
+  const [phenoCodeTouched, setPhenoCodeTouched] = useState(false);
+  const [zoneId, setZoneId] = useState('');
+  const [runId, setRunId] = useState('');
+  const [stage, setStage] = useState<PlantStage>('veg');
+  const [role, setRole] = useState<PlantRole>('hunt');
+  const [sex, setSex] = useState<PlantSex>('unknown');
+  const [errors, setErrors] = useState<PlantFormErrors>({});
+
+  // Default to "new" genetics mode automatically if no phenotypes exist yet
+  useEffect(() => {
+    if (createOpen) {
+      setErrors({});
+      setCultivarTouched(false);
+      setPhenoCodeTouched(false);
+      setGeneticsMode(phenotypes.length > 0 ? 'existing' : 'new');
+      if (phenotypes.length > 0 && !phenotypeId) {
+        setPhenotypeId(phenotypes[0]!.id);
+      }
+      if (zones.length > 0 && !zoneId) {
+        setZoneId(zoneFilter || zones[0]!.id);
+      }
+    }
+  }, [createOpen, phenotypes.length, zones.length]);
+
+  function handleDisplayNameChange(nextName: string) {
+    setDisplayName(nextName);
+    clearError('displayName');
+
+    if (geneticsMode === 'new') {
+      const derived = deriveGeneticsFromPlantName(nextName);
+      if (!cultivarTouched) {
+        setNewCultivarName(derived.cultivar);
+        if (derived.cultivar) clearError('newCultivarName');
+      }
+      if (!phenoCodeTouched) {
+        setNewPhenoCode(derived.code);
+        if (derived.code) clearError('newPhenoCode');
+      }
+    }
+  }
+
+  function clearError(field: keyof PlantFormErrors) {
+    setErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  }
 
   const createPlantMutation = useMutation({
     mutationFn: async () => {
-      let targetPhenoId = phenotypeId || phenotypes[0]?.id;
-      if (newCultivarName.trim() && newPhenoCode.trim()) {
-        const cult = await repository.createCultivar({ name: newCultivarName.trim() });
+      let targetPhenoId = phenotypeId;
+
+      if (geneticsMode === 'new') {
+        const trimmedCultivar = newCultivarName.trim();
+        const existingCultivar = cultivars.find(
+          (c) => c.name.toLowerCase() === trimmedCultivar.toLowerCase(),
+        );
+        const cult =
+          existingCultivar ?? (await repository.createCultivar({ name: trimmedCultivar }));
         const ph = await repository.createPhenotype({
           cultivarId: cult.id,
           code: newPhenoCode.trim(),
@@ -87,7 +185,6 @@ export function PlantsListPage() {
         });
         targetPhenoId = ph.id;
       }
-      if (!targetPhenoId) throw new Error('Select or create a phenotype');
 
       return repository.createPlant({
         displayName: displayName.trim(),
@@ -106,6 +203,9 @@ export function PlantsListPage() {
       setDisplayName('');
       setNewCultivarName('');
       setNewPhenoCode('');
+      setCultivarTouched(false);
+      setPhenoCodeTouched(false);
+      setErrors({});
       queryClient.invalidateQueries({ queryKey: ['plants'] });
       queryClient.invalidateQueries({ queryKey: ['zones'] });
       queryClient.invalidateQueries({ queryKey: ['cultivars'] });
@@ -114,6 +214,43 @@ export function PlantsListPage() {
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to create plant'),
   });
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    const nextErrors: PlantFormErrors = {};
+
+    if (!displayName.trim()) {
+      nextErrors.displayName = 'Enter a display name for this plant (e.g. Blue Dream #1).';
+    }
+
+    const effectiveZoneId = zoneId || zones[0]?.id || '';
+    if (!effectiveZoneId) {
+      nextErrors.zoneId = 'Select a grow zone (create one on the Zones page first if needed).';
+    }
+
+    if (geneticsMode === 'existing') {
+      if (!phenotypeId) {
+        nextErrors.phenotypeId = 'Select an existing phenotype or switch to "New Strain / Pheno".';
+      }
+    } else {
+      if (!newCultivarName.trim()) {
+        nextErrors.newCultivarName = 'Enter a strain / cultivar name (e.g. Blue Dream).';
+      }
+      if (!newPhenoCode.trim()) {
+        nextErrors.newPhenoCode = 'Enter a short phenotype code (e.g. BD-01).';
+      }
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      return;
+    }
+
+    setErrors({});
+    createPlantMutation.mutate();
+  }
+
+  const hasErrors = Object.keys(errors).length > 0;
 
   return (
     <div className="space-y-4">
@@ -244,120 +381,265 @@ export function PlantsListPage() {
         </div>
       )}
 
-      <ModalDialog open={createOpen} onClose={() => setCreateOpen(false)} title="Add New Plant">
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Plant Display Name</label>
-            <Input
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="e.g., Blue Dream #6"
+      <ModalDialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Add New Plant"
+        subtitle="Fields marked with * are required"
+      >
+        <form noValidate onSubmit={handleSubmit} className="space-y-4">
+          {hasErrors ? (
+            <FormAlert
+              tone="error"
+              title="Missing required fields"
+              message="Please complete the highlighted fields below before creating this plant."
             />
-          </div>
+          ) : null}
 
+          {/* Section 1: Plant Name & Zone */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Existing Phenotype</label>
+            <FormField
+              label="Plant Display Name"
+              required
+              error={errors.displayName}
+              helperText="Friendly name shown on cards & QR scans (auto-fills new strain/code below)."
+            >
+              <Input
+                error={Boolean(errors.displayName)}
+                value={displayName}
+                onChange={(e) => handleDisplayNameChange(e.target.value)}
+                placeholder="e.g., Blue Dream #1 (Mother)"
+              />
+            </FormField>
+
+            <FormField
+              label="Grow Zone"
+              required
+              error={errors.zoneId}
+              helperText="Tent or room where this plant lives now."
+            >
               <Select
-                value={phenotypeId || phenotypes[0]?.id || ''}
-                onChange={(e) => setPhenotypeId(e.target.value)}
-              >
-                {phenotypes.map((ph) => {
-                  const cult = cultivars.find((c) => c.id === ph.cultivarId);
-                  return (
-                    <option key={ph.id} value={ph.id}>
-                      {cult?.name ?? 'Cultivar'} — {ph.code}
-                    </option>
-                  );
-                })}
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Zone</label>
-              <Select
+                error={Boolean(errors.zoneId)}
                 value={zoneId || zones[0]?.id || ''}
-                onChange={(e) => setZoneId(e.target.value)}
+                onChange={(e) => {
+                  setZoneId(e.target.value);
+                  clearError('zoneId');
+                }}
               >
+                {zones.length === 0 ? <option value="">No zones available</option> : null}
                 {zones.map((z) => (
                   <option key={z.id} value={z.id}>
-                    {z.name}
+                    {z.name} ({z.spaceName})
                   </option>
                 ))}
               </Select>
-            </div>
+            </FormField>
           </div>
 
-          <div className="rounded-xl border border-border-subtle bg-bg p-3 space-y-2">
-            <div className="text-[11px] font-medium text-fg-muted">
-              Or create a new Cultivar + Phenotype code inline (optional):
+          {/* Section 2: Genetics */}
+          <div className="space-y-3 rounded-2xl border border-border-subtle bg-bg/60 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-fg">
+                <Dna className="h-4 w-4 text-emerald-400" />
+                <span>
+                  Genetics (Strain &amp; Phenotype) <span className="text-rose-400">*</span>
+                </span>
+              </div>
+              <div className="inline-flex rounded-lg border border-border-subtle bg-surface p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGeneticsMode('existing');
+                    clearError('newCultivarName');
+                    clearError('newPhenoCode');
+                  }}
+                  className={`rounded-md px-2.5 py-1 font-medium transition cursor-pointer ${
+                    geneticsMode === 'existing'
+                      ? 'bg-emerald-500 text-emerald-950'
+                      : 'text-fg-muted hover:text-fg'
+                  }`}
+                >
+                  Existing ({phenotypes.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGeneticsMode('new');
+                    clearError('phenotypeId');
+                    if (displayName.trim()) {
+                      const derived = deriveGeneticsFromPlantName(displayName);
+                      if (!cultivarTouched && !newCultivarName.trim()) {
+                        setNewCultivarName(derived.cultivar);
+                      }
+                      if (!phenoCodeTouched && !newPhenoCode.trim()) {
+                        setNewPhenoCode(derived.code);
+                      }
+                    }
+                  }}
+                  className={`rounded-md px-2.5 py-1 font-medium transition cursor-pointer ${
+                    geneticsMode === 'new'
+                      ? 'bg-emerald-500 text-emerald-950'
+                      : 'text-fg-muted hover:text-fg'
+                  }`}
+                >
+                  New Strain / Pheno
+                </button>
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Input
-                value={newCultivarName}
-                onChange={(e) => setNewCultivarName(e.target.value)}
-                placeholder="New Cultivar Name"
-              />
-              <Input
-                value={newPhenoCode}
-                onChange={(e) => setNewPhenoCode(e.target.value)}
-                placeholder="Pheno Code (e.g. GG-01)"
-              />
-            </div>
+
+            {geneticsMode === 'existing' ? (
+              phenotypes.length === 0 ? (
+                <FormAlert
+                  tone="info"
+                  message='You have not saved any phenotypes yet. Switch to "New Strain / Pheno" to register your first strain and phenotype code.'
+                />
+              ) : (
+                <FormField
+                  label="Select Existing Phenotype"
+                  required
+                  error={errors.phenotypeId}
+                  helperText="Clones and backup plants of the same seed should share one phenotype."
+                >
+                  <Select
+                    error={Boolean(errors.phenotypeId)}
+                    value={phenotypeId}
+                    onChange={(e) => {
+                      setPhenotypeId(e.target.value);
+                      clearError('phenotypeId');
+                    }}
+                  >
+                    <option value="">Choose a phenotype…</option>
+                    {phenotypes.map((ph) => {
+                      const cult = cultivars.find((c) => c.id === ph.cultivarId);
+                      return (
+                        <option key={ph.id} value={ph.id}>
+                          {cult?.name ?? 'Cultivar'} — {ph.code}
+                        </option>
+                      );
+                    })}
+                  </Select>
+                </FormField>
+              )
+            ) : (
+              <div className="space-y-3">
+                <p className="text-[11px] text-fg-muted">
+                  Auto-filled from your Plant Display Name while untouched — edit either field
+                  anytime to customize.
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <FormField
+                    label="Strain / Cultivar Name"
+                    required
+                    error={errors.newCultivarName}
+                    helperText="Reuses an existing strain if the name matches."
+                  >
+                    <Input
+                      list="existing-cultivars-list"
+                      error={Boolean(errors.newCultivarName)}
+                      value={newCultivarName}
+                      onChange={(e) => {
+                        setNewCultivarName(e.target.value);
+                        setCultivarTouched(e.target.value.trim().length > 0);
+                        clearError('newCultivarName');
+                      }}
+                      placeholder="e.g., Blue Dream"
+                    />
+                    <datalist id="existing-cultivars-list">
+                      {cultivars.map((c) => (
+                        <option key={c.id} value={c.name} />
+                      ))}
+                    </datalist>
+                  </FormField>
+
+                  <FormField
+                    label="Phenotype Code"
+                    required
+                    error={errors.newPhenoCode}
+                    helperText="Short unique label (e.g. BD-01, M1)."
+                  >
+                    <Input
+                      error={Boolean(errors.newPhenoCode)}
+                      value={newPhenoCode}
+                      onChange={(e) => {
+                        setNewPhenoCode(e.target.value);
+                        setPhenoCodeTouched(e.target.value.trim().length > 0);
+                        clearError('newPhenoCode');
+                      }}
+                      placeholder="e.g., BD-01"
+                    />
+                  </FormField>
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Stage</label>
-              <Select value={stage} onChange={(e) => setStage(e.target.value as PlantStage)}>
+          <div className="grid grid-cols-3 gap-2.5">
+            <FormField label="Stage">
+              <Select
+                className="capitalize"
+                value={stage}
+                onChange={(e) => setStage(e.target.value as PlantStage)}
+              >
                 {PLANT_STAGES.map((st) => (
                   <option key={st} value={st}>
                     {st}
                   </option>
                 ))}
               </Select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Role</label>
-              <Select value={role} onChange={(e) => setRole(e.target.value as PlantRole)}>
+            </FormField>
+
+            <FormField label="Role">
+              <Select
+                className="capitalize"
+                value={role}
+                onChange={(e) => setRole(e.target.value as PlantRole)}
+              >
                 {PLANT_ROLES.map((r) => (
                   <option key={r} value={r}>
                     {r}
                   </option>
                 ))}
               </Select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Sex</label>
-              <Select value={sex} onChange={(e) => setSex(e.target.value as PlantSex)}>
+            </FormField>
+
+            <FormField label="Sex">
+              <Select
+                className="capitalize"
+                value={sex}
+                onChange={(e) => setSex(e.target.value as PlantSex)}
+              >
                 {PLANT_SEXES.map((sx) => (
                   <option key={sx} value={sx}>
                     {sx}
                   </option>
                 ))}
               </Select>
-            </div>
+            </FormField>
           </div>
 
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Grow Run (optional)</label>
+          <FormField
+            label="Grow Run"
+            helperText="Optional — group plants together for harvest-cycle comparison."
+          >
             <Select value={runId} onChange={(e) => setRunId(e.target.value)}>
-              <option value="">None</option>
+              <option value="">None (Unassigned)</option>
               {runs.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
                 </option>
               ))}
             </Select>
-          </div>
+          </FormField>
 
-          <Button
-            className="w-full"
-            disabled={!displayName.trim() || createPlantMutation.isPending}
-            onClick={() => createPlantMutation.mutate()}
-          >
-            Create Plant
-          </Button>
-        </div>
+          <div className="flex justify-end gap-2 border-t border-border-subtle pt-3">
+            <Button variant="ghost" onClick={() => setCreateOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={createPlantMutation.isPending}>
+              {createPlantMutation.isPending ? 'Creating…' : 'Create Plant'}
+            </Button>
+          </div>
+        </form>
       </ModalDialog>
     </div>
   );

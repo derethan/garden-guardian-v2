@@ -33,6 +33,8 @@ import {
   Badge,
   Button,
   Card,
+  FormAlert,
+  FormField,
   Input,
   Select,
   Textarea,
@@ -75,6 +77,7 @@ export function PlantDetailPage() {
   const [editSex, setEditSex] = useState<PlantSex>('unknown');
   const [editStatus, setEditStatus] = useState<PlantStatus>('active');
   const [editNotes, setEditNotes] = useState('');
+  const [editPlantError, setEditPlantError] = useState<string | undefined>();
 
   // Edit Event modal
   const [editingEvent, setEditingEvent] = useState<PlantEvent | null>(null);
@@ -248,6 +251,7 @@ export function PlantDetailPage() {
     setEditSex(plant.sex);
     setEditStatus(plant.status);
     setEditNotes(plant.notes ?? '');
+    setEditPlantError(undefined);
     setEditPlantOpen(true);
   }
 
@@ -481,15 +485,34 @@ export function PlantDetailPage() {
         open={editPlantOpen}
         onClose={() => setEditPlantOpen(false)}
         title={`Edit Plant — ${plant.displayName}`}
+        subtitle="Fields marked with * are required"
       >
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Display Name</label>
-            <Input value={editName} onChange={(e) => setEditName(e.target.value)} />
-          </div>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!editName.trim()) {
+              setEditPlantError('Plant display name is required.');
+              return;
+            }
+            setEditPlantError(undefined);
+            updatePlantMutation.mutate();
+          }}
+          className="space-y-3"
+        >
+          {editPlantError ? <FormAlert tone="error" message={editPlantError} /> : null}
+          <FormField label="Display Name" required error={editPlantError}>
+            <Input
+              error={Boolean(editPlantError)}
+              value={editName}
+              onChange={(e) => {
+                setEditName(e.target.value);
+                setEditPlantError(undefined);
+              }}
+            />
+          </FormField>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Zone</label>
+            <FormField label="Zone" required>
               <Select value={editZoneId} onChange={(e) => setEditZoneId(e.target.value)}>
                 {zones.map((z) => (
                   <option key={z.id} value={z.id}>
@@ -497,9 +520,8 @@ export function PlantDetailPage() {
                   </option>
                 ))}
               </Select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Grow Run</label>
+            </FormField>
+            <FormField label="Grow Run">
               <Select value={editRunId} onChange={(e) => setEditRunId(e.target.value)}>
                 <option value="">None</option>
                 {runs.map((r) => (
@@ -508,11 +530,10 @@ export function PlantDetailPage() {
                   </option>
                 ))}
               </Select>
-            </div>
+            </FormField>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Stage</label>
+            <FormField label="Stage">
               <Select value={editStage} onChange={(e) => setEditStage(e.target.value as PlantStage)}>
                 {PLANT_STAGES.map((st) => (
                   <option key={st} value={st}>
@@ -520,9 +541,8 @@ export function PlantDetailPage() {
                   </option>
                 ))}
               </Select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Status</label>
+            </FormField>
+            <FormField label="Status">
               <Select
                 value={editStatus}
                 onChange={(e) => setEditStatus(e.target.value as PlantStatus)}
@@ -533,9 +553,8 @@ export function PlantDetailPage() {
                   </option>
                 ))}
               </Select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Role</label>
+            </FormField>
+            <FormField label="Role">
               <Select value={editRole} onChange={(e) => setEditRole(e.target.value as PlantRole)}>
                 {PLANT_ROLES.map((r) => (
                   <option key={r} value={r}>
@@ -543,9 +562,8 @@ export function PlantDetailPage() {
                   </option>
                 ))}
               </Select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Sex</label>
+            </FormField>
+            <FormField label="Sex">
               <Select value={editSex} onChange={(e) => setEditSex(e.target.value as PlantSex)}>
                 {PLANT_SEXES.map((sx) => (
                   <option key={sx} value={sx}>
@@ -553,20 +571,15 @@ export function PlantDetailPage() {
                   </option>
                 ))}
               </Select>
-            </div>
+            </FormField>
           </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Notes</label>
+          <FormField label="Notes">
             <Textarea rows={3} value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
-          </div>
-          <Button
-            className="w-full"
-            disabled={!editName.trim() || updatePlantMutation.isPending}
-            onClick={() => updatePlantMutation.mutate()}
-          >
+          </FormField>
+          <Button type="submit" className="w-full" disabled={updatePlantMutation.isPending}>
             Save Plant Changes
           </Button>
-        </div>
+        </form>
       </ModalDialog>
 
       {/* Edit Event Modal */}

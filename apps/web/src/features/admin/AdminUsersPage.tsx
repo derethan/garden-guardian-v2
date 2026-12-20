@@ -10,7 +10,15 @@ import {
 import { useRepository } from '../../data/RepositoryContext';
 import { formatRelativeTime } from '../../lib/cn';
 import { ModalDialog } from '../../components/ui/ModalDialog';
-import { Badge, Button, Card, Input, Select } from '../../components/ui/primitives';
+import {
+  Badge,
+  Button,
+  Card,
+  FormAlert,
+  FormField,
+  Input,
+  Select,
+} from '../../components/ui/primitives';
 
 export function AdminUsersPage() {
   const { repository, user: currentUser, mode } = useRepository();
@@ -47,6 +55,7 @@ export function AdminUsersPage() {
   // Reset password modal
   const [resetTarget, setResetTarget] = useState<AdminUserSummary | null>(null);
   const [resetPassword, setResetPassword] = useState('');
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -130,6 +139,7 @@ export function AdminUsersPage() {
     setEditRole(u.role);
     setEditActive(u.isActive);
     setEditHouseholdId(u.householdId ?? '');
+    setFormErrors({});
   }
 
   return (
@@ -225,39 +235,70 @@ export function AdminUsersPage() {
       {/* Create User Modal */}
       <ModalDialog
         open={createOpen}
-        onClose={() => setCreateOpen(false)}
+        onClose={() => {
+          setCreateOpen(false);
+          setFormErrors({});
+        }}
         title="Add New User"
+        subtitle="Fields marked with * are required"
         variant="center"
       >
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Display Name</label>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            const next: Record<string, string> = {};
+            if (!newDisplayName.trim()) next.newDisplayName = 'Enter a display name.';
+            if (!newEmail.trim() || !newEmail.includes('@')) next.newEmail = 'Enter a valid email address.';
+            if (newPassword.length < 8) next.newPassword = 'Password must be at least 8 characters.';
+            if (Object.keys(next).length > 0) {
+              setFormErrors(next);
+              return;
+            }
+            setFormErrors({});
+            createMutation.mutate();
+          }}
+          className="space-y-3"
+        >
+          {Object.keys(formErrors).length > 0 ? (
+            <FormAlert tone="error" message="Please fix the highlighted fields below." />
+          ) : null}
+          <FormField label="Display Name" required error={formErrors.newDisplayName}>
             <Input
+              error={Boolean(formErrors.newDisplayName)}
               value={newDisplayName}
-              onChange={(e) => setNewDisplayName(e.target.value)}
+              onChange={(e) => {
+                setNewDisplayName(e.target.value);
+                setFormErrors((p) => ({ ...p, newDisplayName: '' }));
+              }}
               placeholder="Partner / Grower Name"
             />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Email</label>
+          </FormField>
+          <FormField label="Email" required error={formErrors.newEmail}>
             <Input
               type="email"
+              error={Boolean(formErrors.newEmail)}
               value={newEmail}
-              onChange={(e) => setNewEmail(e.target.value)}
+              onChange={(e) => {
+                setNewEmail(e.target.value);
+                setFormErrors((p) => ({ ...p, newEmail: '' }));
+              }}
               placeholder="user@gg.ca"
             />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Initial Password (min 8 chars)</label>
+          </FormField>
+          <FormField label="Initial Password" required error={formErrors.newPassword} helperText="Minimum 8 characters.">
             <Input
               type="password"
+              error={Boolean(formErrors.newPassword)}
               value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
+              onChange={(e) => {
+                setNewPassword(e.target.value);
+                setFormErrors((p) => ({ ...p, newPassword: '' }));
+              }}
             />
-          </div>
+          </FormField>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Role</label>
+            <FormField label="Role">
               <Select value={newRole} onChange={(e) => setNewRole(e.target.value as UserRole)}>
                 {USER_ROLES.map((r) => (
                   <option key={r} value={r}>
@@ -265,9 +306,8 @@ export function AdminUsersPage() {
                   </option>
                 ))}
               </Select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Grow Workspace</label>
+            </FormField>
+            <FormField label="Grow Workspace">
               <Select value={newHouseholdId} onChange={(e) => setNewHouseholdId(e.target.value)}>
                 <option value="">Personal Isolated Grow (New)</option>
                 {households.map((h) => (
@@ -276,42 +316,67 @@ export function AdminUsersPage() {
                   </option>
                 ))}
               </Select>
-            </div>
+            </FormField>
           </div>
-          <Button
-            className="w-full"
-            disabled={
-              !newEmail.trim() ||
-              !newDisplayName.trim() ||
-              newPassword.length < 8 ||
-              createMutation.isPending
-            }
-            onClick={() => createMutation.mutate()}
-          >
+          <Button type="submit" className="w-full" disabled={createMutation.isPending}>
             Create User
           </Button>
-        </div>
+        </form>
       </ModalDialog>
 
       {/* Edit User Modal */}
       <ModalDialog
         open={Boolean(editing)}
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          setEditing(null);
+          setFormErrors({});
+        }}
         title={`Edit User — ${editing?.displayName ?? ''}`}
+        subtitle="Fields marked with * are required"
         variant="center"
       >
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Display Name</label>
-            <Input value={editDisplayName} onChange={(e) => setEditDisplayName(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Email</label>
-            <Input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} />
-          </div>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            const next: Record<string, string> = {};
+            if (!editDisplayName.trim()) next.editDisplayName = 'Display name is required.';
+            if (!editEmail.trim() || !editEmail.includes('@')) next.editEmail = 'Valid email is required.';
+            if (Object.keys(next).length > 0) {
+              setFormErrors(next);
+              return;
+            }
+            setFormErrors({});
+            updateMutation.mutate();
+          }}
+          className="space-y-3"
+        >
+          {Object.keys(formErrors).length > 0 ? (
+            <FormAlert tone="error" message="Please fix the highlighted fields below." />
+          ) : null}
+          <FormField label="Display Name" required error={formErrors.editDisplayName}>
+            <Input
+              error={Boolean(formErrors.editDisplayName)}
+              value={editDisplayName}
+              onChange={(e) => {
+                setEditDisplayName(e.target.value);
+                setFormErrors((p) => ({ ...p, editDisplayName: '' }));
+              }}
+            />
+          </FormField>
+          <FormField label="Email" required error={formErrors.editEmail}>
+            <Input
+              type="email"
+              error={Boolean(formErrors.editEmail)}
+              value={editEmail}
+              onChange={(e) => {
+                setEditEmail(e.target.value);
+                setFormErrors((p) => ({ ...p, editEmail: '' }));
+              }}
+            />
+          </FormField>
           <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Role</label>
+            <FormField label="Role">
               <Select value={editRole} onChange={(e) => setEditRole(e.target.value as UserRole)}>
                 {USER_ROLES.map((r) => (
                   <option key={r} value={r}>
@@ -319,9 +384,8 @@ export function AdminUsersPage() {
                   </option>
                 ))}
               </Select>
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Account Status</label>
+            </FormField>
+            <FormField label="Account Status">
               <Select
                 value={editActive ? 'active' : 'disabled'}
                 onChange={(e) => setEditActive(e.target.value === 'active')}
@@ -329,10 +393,9 @@ export function AdminUsersPage() {
                 <option value="active">Active</option>
                 <option value="disabled">Disabled</option>
               </Select>
-            </div>
+            </FormField>
           </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Household Grow Scope</label>
+          <FormField label="Household Grow Scope">
             <Select value={editHouseholdId} onChange={(e) => setEditHouseholdId(e.target.value)}>
               <option value="">Personal Isolated Grow</option>
               {households.map((h) => (
@@ -341,44 +404,54 @@ export function AdminUsersPage() {
                 </option>
               ))}
             </Select>
-          </div>
-          <Button
-            className="w-full"
-            disabled={!editEmail.trim() || !editDisplayName.trim() || updateMutation.isPending}
-            onClick={() => updateMutation.mutate()}
-          >
+          </FormField>
+          <Button type="submit" className="w-full" disabled={updateMutation.isPending}>
             Save Changes
           </Button>
-        </div>
+        </form>
       </ModalDialog>
 
       {/* Reset Password Modal */}
       <ModalDialog
         open={Boolean(resetTarget)}
-        onClose={() => setResetTarget(null)}
+        onClose={() => {
+          setResetTarget(null);
+          setFormErrors({});
+        }}
         title={`Reset Password — ${resetTarget?.email ?? ''}`}
         variant="center"
       >
-        <div className="space-y-3">
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (resetPassword.length < 8) {
+              setFormErrors({ resetPassword: 'New password must be at least 8 characters.' });
+              return;
+            }
+            setFormErrors({});
+            resetMutation.mutate();
+          }}
+          className="space-y-3"
+        >
           <p className="text-xs text-fg-muted">
             Setting a new password will immediately sign this user out of all active devices.
           </p>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">New Password (min 8 chars)</label>
+          <FormField label="New Password" required error={formErrors.resetPassword} helperText="Minimum 8 characters.">
             <Input
               type="password"
+              error={Boolean(formErrors.resetPassword)}
               value={resetPassword}
-              onChange={(e) => setResetPassword(e.target.value)}
+              onChange={(e) => {
+                setResetPassword(e.target.value);
+                setFormErrors({});
+              }}
             />
-          </div>
-          <Button
-            className="w-full"
-            disabled={resetPassword.length < 8 || resetMutation.isPending}
-            onClick={() => resetMutation.mutate()}
-          >
+          </FormField>
+          <Button type="submit" className="w-full" disabled={resetMutation.isPending}>
             Reset Password
           </Button>
-        </div>
+        </form>
       </ModalDialog>
     </div>
   );

@@ -1,4 +1,12 @@
-import type { ButtonHTMLAttributes, HTMLAttributes, InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import type {
+  ButtonHTMLAttributes,
+  HTMLAttributes,
+  InputHTMLAttributes,
+  ReactNode,
+  SelectHTMLAttributes,
+  TextareaHTMLAttributes,
+} from 'react';
+import { AlertCircle, AlertTriangle, Info } from 'lucide-react';
 import { cn } from '../../lib/cn';
 
 type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
@@ -85,11 +93,19 @@ export function Badge({
   );
 }
 
-export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({
+  className,
+  error,
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { error?: boolean }) {
   return (
     <input
+      aria-invalid={error || undefined}
       className={cn(
-        'w-full min-h-11 rounded-xl border border-border-subtle bg-bg px-3.5 py-2 text-sm text-fg placeholder:text-fg-muted/70 focus:border-emerald-500 focus:outline-none',
+        'w-full min-h-11 rounded-xl border bg-bg px-3.5 py-2 text-sm text-fg placeholder:text-fg-muted/70 focus:outline-none transition',
+        error
+          ? 'border-rose-500/80 ring-1 ring-rose-500/30 focus:border-rose-400'
+          : 'border-border-subtle focus:border-emerald-500',
         className,
       )}
       {...props}
@@ -97,11 +113,19 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
   );
 }
 
-export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select({
+  className,
+  error,
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & { error?: boolean }) {
   return (
     <select
+      aria-invalid={error || undefined}
       className={cn(
-        'w-full min-h-11 rounded-xl border border-border-subtle bg-bg px-3.5 py-2 text-sm text-fg focus:border-emerald-500 focus:outline-none',
+        'w-full min-h-11 rounded-xl border bg-bg px-3.5 py-2 text-sm text-fg focus:outline-none transition',
+        error
+          ? 'border-rose-500/80 ring-1 ring-rose-500/30 focus:border-rose-400'
+          : 'border-border-subtle focus:border-emerald-500',
         className,
       )}
       {...props}
@@ -109,15 +133,98 @@ export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectE
   );
 }
 
-export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({
+  className,
+  error,
+  ...props
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & { error?: boolean }) {
   return (
     <textarea
+      aria-invalid={error || undefined}
       className={cn(
-        'w-full rounded-xl border border-border-subtle bg-bg px-3.5 py-2.5 text-sm text-fg placeholder:text-fg-muted/70 focus:border-emerald-500 focus:outline-none',
+        'w-full rounded-xl border bg-bg px-3.5 py-2.5 text-sm text-fg placeholder:text-fg-muted/70 focus:outline-none transition',
+        error
+          ? 'border-rose-500/80 ring-1 ring-rose-500/30 focus:border-rose-400'
+          : 'border-border-subtle focus:border-emerald-500',
         className,
       )}
       {...props}
     />
+  );
+}
+
+export function FormField({
+  label,
+  htmlFor,
+  required,
+  error,
+  helperText,
+  children,
+  className,
+}: {
+  label: string;
+  htmlFor?: string;
+  required?: boolean;
+  error?: string;
+  helperText?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn('space-y-1.5', className)}>
+      <label
+        htmlFor={htmlFor}
+        className={cn(
+          'block text-xs font-medium',
+          error ? 'text-rose-300' : 'text-fg-muted',
+        )}
+      >
+        {label}
+        {required ? <span className="ml-0.5 text-rose-400" aria-hidden="true">*</span> : null}
+      </label>
+      {children}
+      {error ? (
+        <p role="alert" className="flex items-center gap-1 text-xs text-rose-300">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          <span>{error}</span>
+        </p>
+      ) : helperText ? (
+        <p className="text-[11px] text-fg-muted/85">{helperText}</p>
+      ) : null}
+    </div>
+  );
+}
+
+export function FormAlert({
+  tone = 'error',
+  title,
+  message,
+  className,
+}: {
+  tone?: 'error' | 'warning' | 'info';
+  title?: string;
+  message: string;
+  className?: string;
+}) {
+  const styles = {
+    error: 'border-rose-500/40 bg-rose-950/35 text-rose-200',
+    warning: 'border-amber-500/40 bg-amber-950/35 text-amber-200',
+    info: 'border-sky-500/40 bg-sky-950/35 text-sky-200',
+  }[tone];
+
+  const Icon = tone === 'error' ? AlertCircle : tone === 'warning' ? AlertTriangle : Info;
+
+  return (
+    <div
+      role={tone === 'error' ? 'alert' : 'status'}
+      className={cn('flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs', styles, className)}
+    >
+      <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+      <div className="space-y-0.5">
+        {title ? <div className="font-semibold">{title}</div> : null}
+        <div>{message}</div>
+      </div>
+    </div>
   );
 }
 

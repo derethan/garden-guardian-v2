@@ -5,7 +5,15 @@ import { toast } from 'sonner';
 import type { FeedPreset } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
 import { ModalDialog } from '../../components/ui/ModalDialog';
-import { Badge, Button, Card, Input, Textarea } from '../../components/ui/primitives';
+import {
+  Badge,
+  Button,
+  Card,
+  FormAlert,
+  FormField,
+  Input,
+  Textarea,
+} from '../../components/ui/primitives';
 
 export function FeedPresetsPage() {
   const { repository, mode } = useRepository();
@@ -25,6 +33,7 @@ export function FeedPresetsPage() {
   const [targetPh, setTargetPh] = useState('');
   const [targetEc, setTargetEc] = useState('');
   const [targetPpm, setTargetPpm] = useState('');
+  const [nameError, setNameError] = useState<string | undefined>();
 
   function openModal(editing: FeedPreset | null) {
     setName(editing?.name ?? '');
@@ -32,6 +41,7 @@ export function FeedPresetsPage() {
     setTargetPh(editing?.targetPh != null ? String(editing.targetPh) : '');
     setTargetEc(editing?.targetEc != null ? String(editing.targetEc) : '');
     setTargetPpm(editing?.targetPpm != null ? String(editing.targetPpm) : '');
+    setNameError(undefined);
     setModal({ open: true, editing });
   }
 
@@ -162,29 +172,44 @@ export function FeedPresetsPage() {
         open={modal.open}
         onClose={() => setModal({ open: false, editing: null })}
         title={modal.editing ? `Edit Preset — ${modal.editing.name}` : 'New Feed Preset'}
+        subtitle="Fields marked with * are required"
         variant="center"
       >
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Preset Name</label>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!name.trim()) {
+              setNameError('Enter a preset name (e.g. Bloom Week 5).');
+              return;
+            }
+            setNameError(undefined);
+            saveMutation.mutate();
+          }}
+          className="space-y-3"
+        >
+          {nameError ? <FormAlert tone="error" message={nameError} /> : null}
+          <FormField label="Preset Name" required error={nameError}>
             <Input
+              error={Boolean(nameError)}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                setNameError(undefined);
+              }}
               placeholder="e.g., Bloom Week 5"
             />
-          </div>
-          <div className="space-y-1">
-            <label className="text-xs font-medium text-fg-muted">Recipe / Notes</label>
+          </FormField>
+          <FormField label="Recipe / Notes">
             <Textarea
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="4ml/gal Bloom + 2ml/gal CalMag..."
             />
-          </div>
+          </FormField>
           <div className="grid grid-cols-3 gap-2">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Target pH</label>
+            <FormField label="Target pH">
               <Input
                 type="number"
                 step="0.1"
@@ -192,9 +217,8 @@ export function FeedPresetsPage() {
                 onChange={(e) => setTargetPh(e.target.value)}
                 placeholder="6.2"
               />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Target EC</label>
+            </FormField>
+            <FormField label="Target EC">
               <Input
                 type="number"
                 step="0.1"
@@ -202,25 +226,20 @@ export function FeedPresetsPage() {
                 onChange={(e) => setTargetEc(e.target.value)}
                 placeholder="1.8"
               />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-fg-muted">Target PPM</label>
+            </FormField>
+            <FormField label="Target PPM">
               <Input
                 type="number"
                 value={targetPpm}
                 onChange={(e) => setTargetPpm(e.target.value)}
                 placeholder="900"
               />
-            </div>
+            </FormField>
           </div>
-          <Button
-            className="w-full"
-            disabled={!name.trim() || saveMutation.isPending}
-            onClick={() => saveMutation.mutate()}
-          >
+          <Button type="submit" className="w-full" disabled={saveMutation.isPending}>
             {modal.editing ? 'Save Changes' : 'Save Feed Preset'}
           </Button>
-        </div>
+        </form>
       </ModalDialog>
     </div>
   );
