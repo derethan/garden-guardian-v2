@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-bg: #090d0b;
   --color-surface: #111815;
@@ -9,11 +11,61 @@
   --color-fg-muted: #94a89e;
   --color-brand: #10b981;
   --color-brand-strong: #059669;
+  --color-brand-fg: #022c22;
+  --color-brand-text: #34d399;
+  --color-brand-subtle: #0d2b20;
+  --color-brand-border: #1b4d3a;
 }
 
 :root {
+  color-scheme: dark light;
+  accent-color: var(--color-brand);
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+}
+
+:root.dark {
   color-scheme: dark;
-  accent-color: #10b981;
+}
+
+:root.light {
+  color-scheme: light;
+  --color-bg: #f3f5f4;
+  --color-surface: #ffffff;
+  --color-surface-elevated: #e8ecea;
+  --color-border-subtle: #cfd6d2;
+  --color-fg: #111c15;
+  --color-fg-muted: #4b5952;
+  --color-brand: #0f7a1c;
+  --color-brand-strong: #0b6315;
+  --color-brand-fg: #ffffff;
+  --color-brand-text: #0c6917;
+  --color-brand-subtle: #e6f4e8;
+  --color-brand-border: #b3dab8;
+}
+
+/* No-JS fallback when OS prefers light mode */
+@media (prefers-color-scheme: light) {
+  :root:not(.dark) {
+    --color-bg: #f3f5f4;
+    --color-surface: #ffffff;
+    --color-surface-elevated: #e8ecea;
+    --color-border-subtle: #cfd6d2;
+    --color-fg: #111c15;
+    --color-fg-muted: #4b5952;
+    --color-brand: #0f7a1c;
+    --color-brand-strong: #0b6315;
+    --color-brand-fg: #ffffff;
+    --color-brand-text: #0c6917;
+    --color-brand-subtle: #e6f4e8;
+    --color-brand-border: #b3dab8;
+  }
 }
 
 html,
@@ -33,6 +85,10 @@ dialog::backdrop {
   overscroll-behavior: contain;
   background-color: rgba(2, 6, 4, 0.78);
   backdrop-filter: blur(4px);
+}
+
+:root.light dialog::backdrop {
+  background-color: rgba(17, 28, 21, 0.45);
 }
 
 dialog[open] {

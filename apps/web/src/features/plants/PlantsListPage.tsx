@@ -353,7 +353,7 @@ export function PlantsListPage() {
                     {plant.activeTagCode ? (
                       <Link
                         to={`/t/${encodeURIComponent(plant.activeTagCode)}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20"
+                        className="inline-flex items-center gap-1 rounded-lg border border-brand-border bg-brand-subtle px-2 py-0.5 font-mono text-[11px] font-semibold text-brand-text hover:bg-brand/20"
                       >
                         <QrCode className="h-3 w-3" />
                         {plant.activeTagCode}
@@ -363,7 +363,7 @@ export function PlantsListPage() {
 
                   <Link
                     to={`/plants/${plant.id}`}
-                    className="block text-base font-bold text-fg hover:text-emerald-300"
+                    className="block text-base font-bold text-fg hover:text-brand-text"
                   >
                     {plant.displayName}
                   </Link>
@@ -380,7 +380,7 @@ export function PlantsListPage() {
                   </span>
                   <Link
                     to={`/plants/${plant.id}`}
-                    className="font-medium text-emerald-400 hover:underline"
+                    className="font-medium text-brand-text hover:underline"
                   >
                     Open →
                   </Link>
@@ -456,9 +456,9 @@ export function PlantsListPage() {
           <div className="space-y-3 rounded-2xl border border-border-subtle bg-bg/60 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-fg">
-                <Dna className="h-4 w-4 text-emerald-400" />
+                <Dna className="h-4 w-4 text-brand-text" />
                 <span>
-                  Genetics (Strain &amp; Phenotype) <span className="text-rose-400">*</span>
+                  Genetics (Strain &amp; Phenotype) <span className="text-rose-600 dark:text-rose-400">*</span>
                 </span>
               </div>
               <div className="inline-flex rounded-lg border border-border-subtle bg-surface p-0.5 text-xs">
@@ -471,7 +471,7 @@ export function PlantsListPage() {
                   }}
                   className={`rounded-md px-2.5 py-1 font-medium transition cursor-pointer ${
                     geneticsMode === 'existing'
-                      ? 'bg-emerald-500 text-emerald-950'
+                      ? 'bg-brand text-brand-fg'
                       : 'text-fg-muted hover:text-fg'
                   }`}
                 >
@@ -495,7 +495,7 @@ export function PlantsListPage() {
                   }}
                   className={`rounded-md px-2.5 py-1 font-medium transition cursor-pointer ${
                     geneticsMode === 'new'
-                      ? 'bg-emerald-500 text-emerald-950'
+                      ? 'bg-brand text-brand-fg'
                       : 'text-fg-muted hover:text-fg'
                   }`}
                 >

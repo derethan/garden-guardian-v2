@@ -57,7 +57,7 @@ export function ZoneDetailPage() {
             disabled={plants.length === 0}
             onClick={() => setBatchType('water')}
           >
-            <Droplets className="h-4 w-4 text-sky-400" />
+            <Droplets className="h-4 w-4 text-sky-600 dark:text-sky-400" />
             Batch Water
           </Button>
           <Button
@@ -76,7 +76,7 @@ export function ZoneDetailPage() {
           const flowerDays = computeFloweringDays(plant);
           return (
             <Link key={plant.id} to={`/plants/${plant.id}`}>
-              <Card className="transition hover:border-emerald-500/40">
+              <Card className="transition hover:border-brand-border">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="font-semibold text-fg">{plant.displayName}</div>

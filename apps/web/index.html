@@ -1,16 +1,40 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#090d0b" />
+    <script>
+      (function () {
+        var stored = null;
+        try {
+          var v = localStorage.getItem('gg_v2_theme');
+          if (v === 'light' || v === 'dark') stored = v;
+        } catch (e) {}
+        var resolved = stored;
+        if (!resolved) {
+          if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+            resolved = 'light';
+          } else {
+            resolved = 'dark';
+          }
+        }
+        var root = document.documentElement;
+        root.classList.remove('light', 'dark');
+        root.classList.add(resolved);
+        var csMeta = document.querySelector('meta[name="color-scheme"]');
+        if (csMeta) csMeta.setAttribute('content', stored || 'dark light');
+        var tcMeta = document.querySelector('meta[name="theme-color"]');
+        if (tcMeta) tcMeta.setAttribute('content', resolved === 'light' ? '#f3f5f4' : '#090d0b');
+      })();
+    </script>
     <link rel="icon" href="./icons/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icons/pwa-192x192.png" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <title>Garden Guardian v2</title>
   </head>
-  <body class="bg-bg text-fg antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+  <body class="bg-bg text-fg antialiased selection:bg-brand/25 selection:text-fg">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

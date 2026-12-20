@@ -166,7 +166,7 @@ export function QrScannerModal({
                 Start Camera Scanner
               </Button>
               {cameraError ? (
-                <p className="max-w-sm text-xs text-amber-300">{cameraError}</p>
+                <p className="max-w-sm text-xs text-amber-700 dark:text-amber-300">{cameraError}</p>
               ) : (
                 <p className="text-xs text-fg-muted">
                   Works over HTTPS on mobile &amp; desktop, or simulate/search a tag below.
@@ -210,10 +210,10 @@ export function QrScannerModal({
                 key={item.tag.id}
                 type="button"
                 onClick={() => handleResolvedCode(item.tag.tagCode)}
-                className="flex w-full items-center justify-between rounded-xl border border-border-subtle bg-surface-elevated/50 px-3 py-2.5 text-left transition hover:border-emerald-500/50 cursor-pointer"
+                className="flex w-full items-center justify-between rounded-xl border border-border-subtle bg-surface-elevated/50 px-3 py-2.5 text-left transition hover:border-brand-border cursor-pointer"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <QrCode className="h-4 w-4 shrink-0 text-emerald-400" />
+                  <QrCode className="h-4 w-4 shrink-0 text-brand-text" />
                   <div className="min-w-0">
                     <div className="font-mono text-xs font-semibold text-fg">
                       {item.tag.tagCode}

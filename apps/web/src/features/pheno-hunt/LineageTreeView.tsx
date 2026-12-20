@@ -26,8 +26,8 @@ function LineageNodeCard({
         to={`/plants/${plant.id}`}
         className={`mb-2 block rounded-xl border p-3 transition ${
           isCurrent
-            ? 'border-emerald-500 bg-emerald-950/30'
-            : 'border-border-subtle bg-bg hover:border-emerald-500/40'
+            ? 'border-brand bg-brand-subtle'
+            : 'border-border-subtle bg-bg hover:border-brand-border'
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -84,7 +84,7 @@ export function LineageTreeView({ nodes, currentPlantId }: LineageTreeViewProps)
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2 text-xs text-fg-muted">
-        <GitBranch className="h-4 w-4 text-emerald-400" />
+        <GitBranch className="h-4 w-4 text-brand-text" />
         <span>Multi-generation seed &amp; clone ancestry tree</span>
       </div>
       {nodes.map((root) => (

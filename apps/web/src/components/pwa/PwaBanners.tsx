@@ -96,7 +96,7 @@ export function PwaBanners() {
       {needRefresh ? (
         <div
           role="status"
-          className="pointer-events-auto flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/40 bg-surface-elevated/95 p-3.5 shadow-xl backdrop-blur-md"
+          className="pointer-events-auto flex items-center justify-between gap-3 rounded-2xl border border-brand-border bg-surface-elevated/95 p-3.5 shadow-xl backdrop-blur-md"
         >
           <div className="min-w-0">
             <div className="text-sm font-semibold text-fg">Update Available</div>

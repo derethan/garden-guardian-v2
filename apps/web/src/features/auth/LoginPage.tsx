@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button, Card, Input } from '../../components/ui/primitives';
+import { ThemeQuickToggle } from '../../components/ui/ThemeToggle';
 import { useRepository } from '../../data/RepositoryContext';
 
 export function LoginPage() {
@@ -30,7 +31,10 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center bg-bg px-4 py-10">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center bg-bg px-4 py-10">
+      <div className="absolute top-4 right-4">
+        <ThemeQuickToggle />
+      </div>
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center">
           <img
@@ -46,12 +50,12 @@ export function LoginPage() {
 
         <Card className="space-y-4 p-5">
           <div className="flex items-center gap-2 text-sm font-medium text-fg">
-            <Lock className="h-4 w-4 text-emerald-400" />
+            <Lock className="h-4 w-4 text-brand-text" />
             <span>Personal Grow Server Sign-In</span>
           </div>
 
           {nextUrl.startsWith('/t/') ? (
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">
+            <div className="rounded-xl border border-brand-border bg-brand-subtle px-3 py-2 text-xs text-brand-text">
               Sign in to open scanned QR tag <strong className="font-mono">{nextUrl.replace('/t/', '')}</strong>
             </div>
           ) : null}
@@ -99,7 +103,7 @@ export function LoginPage() {
             href="https://derethan.github.io/garden-guardian-v2/"
             target="_blank"
             rel="noreferrer"
-            className="text-emerald-400 hover:underline"
+            className="text-brand-text hover:underline"
           >
             Open the live portfolio demo ↗
           </a>

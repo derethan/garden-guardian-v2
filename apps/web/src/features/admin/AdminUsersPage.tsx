@@ -126,7 +126,7 @@ export function AdminUsersPage() {
 
   if (currentUser?.role !== 'admin') {
     return (
-      <Card className="py-10 text-center text-sm text-rose-300">
+      <Card className="py-10 text-center text-sm text-rose-700 dark:text-rose-300">
         Administrator permissions are required to view this page.
       </Card>
     );
@@ -210,7 +210,7 @@ export function AdminUsersPage() {
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="h-9 w-9 text-rose-300"
+                      className="h-9 w-9 text-rose-700 dark:text-rose-300"
                       aria-label={`Delete ${u.email}`}
                       onClick={() => {
                         if (

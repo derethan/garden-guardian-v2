@@ -149,8 +149,8 @@ export function PhenoComparisonPage() {
 
       {/* Cull QR Tag Release Prompt */}
       {cullReleasePrompt ? (
-        <Card className="flex flex-wrap items-center justify-between gap-3 border-amber-500/40 bg-amber-950/30 text-xs">
-          <span className="text-amber-200">
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-amber-200 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-950/30 text-xs">
+          <span className="text-amber-900 dark:text-amber-200">
             <strong>{cullReleasePrompt.phenotypeCode}</strong> has{' '}
             {cullReleasePrompt.tagCodes.length} active QR stake
             {cullReleasePrompt.tagCodes.length === 1 ? '' : 's'} (
@@ -222,7 +222,7 @@ export function PhenoComparisonPage() {
                 <div className="grid grid-cols-4 gap-2 text-center text-xs">
                   <div className="rounded-xl bg-bg p-2">
                     <div className="text-[10px] text-fg-muted">Overall</div>
-                    <div className="mt-0.5 text-sm font-bold text-emerald-300">
+                    <div className="mt-0.5 text-sm font-bold text-brand-text">
                       {row.avgOverallScore != null ? `${row.avgOverallScore}` : '—'}
                     </div>
                   </div>
@@ -297,7 +297,7 @@ export function PhenoComparisonPage() {
                 <div className="flex justify-end">
                   <Link
                     to={`/plants`}
-                    className="text-[11px] font-medium text-emerald-400 hover:underline"
+                    className="text-[11px] font-medium text-brand-text hover:underline"
                   >
                     View {row.phenotype.code} instances →
                   </Link>

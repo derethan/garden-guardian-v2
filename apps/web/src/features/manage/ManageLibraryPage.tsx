@@ -251,7 +251,7 @@ export function ManageLibraryPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <h2 className="font-bold text-fg">{c.name}</h2>
-                    {c.breeder ? <p className="text-xs text-emerald-300">{c.breeder}</p> : null}
+                    {c.breeder ? <p className="text-xs text-brand-text">{c.breeder}</p> : null}
                   </div>
                   <div className="flex gap-1">
                     <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => openCultivar(c)}>
@@ -260,7 +260,7 @@ export function ManageLibraryPage() {
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="h-8 w-8 text-rose-300"
+                      className="h-8 w-8 text-rose-700 dark:text-rose-300"
                       onClick={() => {
                         if (window.confirm(`Delete cultivar "${c.name}"?`)) {
                           deleteCultivar.mutate(c.id);
@@ -293,7 +293,7 @@ export function ManageLibraryPage() {
                     <span className="font-mono text-base font-bold text-fg">{p.code}</span>
                     <Badge tone={verdictTone(p.verdict)}>{p.verdict}</Badge>
                   </div>
-                  <div className="text-xs text-emerald-300">{cult?.name ?? 'Unknown Cultivar'}</div>
+                  <div className="text-xs text-brand-text">{cult?.name ?? 'Unknown Cultivar'}</div>
                   {p.notes ? <p className="text-xs text-fg-muted">{p.notes}</p> : null}
                 </div>
                 <div className="flex gap-1">
@@ -303,7 +303,7 @@ export function ManageLibraryPage() {
                   <Button
                     size="icon"
                     variant="ghost"
-                    className="h-8 w-8 text-rose-300"
+                    className="h-8 w-8 text-rose-700 dark:text-rose-300"
                     onClick={() => {
                       if (window.confirm(`Delete phenotype "${p.code}"?`)) {
                         deletePheno.mutate(p.id);
@@ -340,7 +340,7 @@ export function ManageLibraryPage() {
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="h-8 w-8 text-rose-300"
+                  className="h-8 w-8 text-rose-700 dark:text-rose-300"
                   onClick={() => {
                     if (window.confirm(`Delete grow run "${r.name}"? Plants will stay intact.`)) {
                       deleteRun.mutate(r.id);

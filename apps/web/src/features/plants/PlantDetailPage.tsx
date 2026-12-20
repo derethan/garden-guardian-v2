@@ -281,7 +281,7 @@ export function PlantDetailPage() {
           <Button
             size="sm"
             variant="ghost"
-            className="text-rose-300"
+            className="text-rose-700 dark:text-rose-300"
             onClick={() => {
               setDeleteUnusedPheno(false);
               setDeleteUnusedCultivar(false);
@@ -333,7 +333,7 @@ export function PlantDetailPage() {
             </Button>
             <PhotoCaptureButton plantInstanceId={plant.id} label="Add Photo" size="sm" />
             <Button size="sm" variant="secondary" onClick={() => setCloneOpen(true)}>
-              <Scissors className="h-4 w-4 text-sky-400" />
+              <Scissors className="h-4 w-4 text-sky-600 dark:text-sky-400" />
               Take Clones
             </Button>
             {plant.activeTagCode ? (
@@ -452,7 +452,7 @@ export function PlantDetailPage() {
                       type="button"
                       aria-label="Delete event"
                       onClick={() => deleteEventMutation.mutate(ev.id)}
-                      className="rounded-lg p-1 text-fg-muted hover:text-rose-300 cursor-pointer"
+                      className="rounded-lg p-1 text-fg-muted hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -625,8 +625,8 @@ export function PlantDetailPage() {
           </p>
 
           {isLastPlantOfPheno ? (
-            <div className="space-y-2.5 rounded-xl border border-amber-500/30 bg-amber-950/20 p-3.5 text-xs">
-              <div className="font-medium text-amber-200">
+            <div className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-950/20 p-3.5 text-xs">
+              <div className="font-medium text-amber-900 dark:text-amber-200">
                 This is the last plant using phenotype{' '}
                 <span className="font-mono font-bold">{plant.phenotypeCode}</span>.
               </div>

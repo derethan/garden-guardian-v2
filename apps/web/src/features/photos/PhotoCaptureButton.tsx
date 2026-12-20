@@ -87,7 +87,7 @@ export function PhotoCaptureButton({
         disabled={busy}
         onClick={() => inputRef.current?.click()}
       >
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4 text-emerald-300" />}
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4 text-brand-text" />}
         {busy ? 'Saving…' : label}
       </Button>
     </>

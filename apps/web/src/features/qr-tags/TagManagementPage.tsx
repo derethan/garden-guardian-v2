@@ -82,7 +82,7 @@ export function TagManagementPage() {
           <h1 className="text-2xl font-bold tracking-tight text-fg">Reusable QR Tags</h1>
           <p className="text-xs text-fg-muted">
             Batch-generate numbered pot stakes encoding{' '}
-            <code className="font-mono text-emerald-300">{publicOrigin}/t/&lt;TAG&gt;</code>
+            <code className="font-mono text-brand-text">{publicOrigin}/t/&lt;TAG&gt;</code>
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -105,7 +105,7 @@ export function TagManagementPage() {
 
       {printMode ? (
         <div className="space-y-4">
-          <div className="no-print flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-4 py-3 text-xs">
+          <div className="no-print flex items-center justify-between rounded-xl border border-brand-border bg-brand-subtle px-4 py-3 text-xs">
             <span>
               Showing {visible.length} QR stake labels formatted for cutting &amp; laminating.
             </span>
@@ -161,13 +161,13 @@ export function TagManagementPage() {
             {visible.map((item) => (
               <Card
                 key={item.tag.id}
-                className="flex items-center justify-between gap-2 transition hover:border-emerald-500/40"
+                className="flex items-center justify-between gap-2 transition hover:border-brand-border"
               >
                 <Link
                   to={`/t/${encodeURIComponent(item.tag.tagCode)}`}
                   className="flex min-w-0 flex-1 items-center gap-3"
                 >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-subtle text-brand-text">
                     <QrCode className="h-5 w-5" />
                   </div>
                   <div className="min-w-0">
@@ -176,7 +176,7 @@ export function TagManagementPage() {
                         {item.tag.tagCode}
                       </span>
                       {item.tag.label ? (
-                        <span className="truncate text-xs text-emerald-300">{item.tag.label}</span>
+                        <span className="truncate text-xs text-brand-text">{item.tag.label}</span>
                       ) : null}
                     </div>
                     <div className="truncate text-xs text-fg-muted">
@@ -208,7 +208,7 @@ export function TagManagementPage() {
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="h-8 w-8 text-rose-300"
+                      className="h-8 w-8 text-rose-700 dark:text-rose-300"
                       aria-label={`Delete ${item.tag.tagCode}`}
                       onClick={() => {
                         if (window.confirm(`Delete unassigned tag ${item.tag.tagCode}?`)) {

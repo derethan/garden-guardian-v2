@@ -155,12 +155,12 @@ export function ZonesPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="secondary" onClick={() => setSpacesOpen(true)}>
-            <FolderKanban className="h-4 w-4 text-emerald-400" />
+            <FolderKanban className="h-4 w-4 text-brand-text" />
             Spaces ({spaces.length})
           </Button>
           <Link to="/presets">
             <Button size="sm" variant="secondary">
-              <FlaskConical className="h-4 w-4 text-emerald-400" />
+              <FlaskConical className="h-4 w-4 text-brand-text" />
               Presets
             </Button>
           </Link>
@@ -206,7 +206,7 @@ export function ZonesPage() {
                       </div>
                       <Link
                         to={`/plants?zoneId=${encodeURIComponent(zone.id)}`}
-                        className="text-lg font-bold text-fg hover:text-emerald-300"
+                        className="text-lg font-bold text-fg hover:text-brand-text"
                       >
                         {zone.name}
                       </Link>
@@ -235,7 +235,7 @@ export function ZonesPage() {
                         }
                       >
                         {zone.isArchived ? (
-                          <RotateCcw className="h-3.5 w-3.5 text-emerald-300" />
+                          <RotateCcw className="h-3.5 w-3.5 text-brand-text" />
                         ) : (
                           <Archive className="h-3.5 w-3.5" />
                         )}
@@ -243,7 +243,7 @@ export function ZonesPage() {
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="h-8 w-8 text-rose-300"
+                        className="h-8 w-8 text-rose-700 dark:text-rose-300"
                         aria-label={`Delete ${zone.name}`}
                         onClick={() => {
                           if (window.confirm(`Delete zone "${zone.name}"?`)) {
@@ -271,7 +271,7 @@ export function ZonesPage() {
                     disabled={zonePlants.length === 0}
                     onClick={() => setBatchTarget({ zone, type: 'water' })}
                   >
-                    <Droplets className="h-3.5 w-3.5 text-sky-400" />
+                    <Droplets className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
                     Batch Water
                   </Button>
                   <Button
@@ -280,7 +280,7 @@ export function ZonesPage() {
                     disabled={zonePlants.length === 0}
                     onClick={() => setBatchTarget({ zone, type: 'feed' })}
                   >
-                    <FlaskConical className="h-3.5 w-3.5 text-emerald-400" />
+                    <FlaskConical className="h-3.5 w-3.5 text-brand-text" />
                     Batch Feed
                   </Button>
                 </div>
@@ -463,7 +463,7 @@ export function ZonesPage() {
                   <Button
                     size="icon"
                     variant="ghost"
-                    className="h-8 w-8 text-rose-300"
+                    className="h-8 w-8 text-rose-700 dark:text-rose-300"
                     onClick={() => {
                       if (window.confirm(`Delete space "${sp.name}"?`)) {
                         deleteSpaceMutation.mutate(sp.id);

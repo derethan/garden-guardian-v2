@@ -261,22 +261,22 @@ export function TakeClonesWizard({
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-3.5 py-2.5 text-xs">
-              <span className="font-medium text-emerald-300">
+            <div className="flex items-center justify-between rounded-xl border border-brand-border bg-brand-subtle px-3.5 py-2.5 text-xs">
+              <span className="font-medium text-brand-text">
                 Tagged {boundCount} of {createdClones.length} clones
               </span>
               <Badge tone="emerald">Gen {motherPlant.generation + 1}</Badge>
             </div>
 
             {conflict ? (
-              <div className="space-y-2.5 rounded-xl border border-amber-500/40 bg-amber-950/30 p-3.5 text-xs">
-                <div className="flex items-start gap-2 text-amber-200">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+              <div className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-950/30 p-3.5 text-xs">
+                <div className="flex items-start gap-2 text-amber-900 dark:text-amber-200">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                   <div>
                     <p className="font-semibold">
                       {conflict.tagCode} is already assigned to {conflict.currentPlantName}
                     </p>
-                    <p className="mt-0.5 text-amber-200/80">
+                    <p className="mt-0.5 text-amber-800 dark:text-amber-200/80">
                       Reassigning will archive the previous assignment in tag history and bind{' '}
                       {conflict.tagCode} to {currentClone?.displayName}.
                     </p>
@@ -355,7 +355,7 @@ export function TakeClonesWizard({
                           key={item.tag.id}
                           type="button"
                           onClick={() => void bindTagToCurrentClone(item.tag.tagCode)}
-                          className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 font-mono text-xs text-fg hover:border-emerald-500/50 hover:text-emerald-300 cursor-pointer"
+                          className="rounded-lg border border-border-subtle bg-surface px-2.5 py-1 font-mono text-xs text-fg hover:border-brand-border hover:text-brand-text cursor-pointer"
                         >
                           {item.tag.tagCode}
                         </button>
@@ -378,7 +378,7 @@ export function TakeClonesWizard({
                     {idx + 1}. {clone.displayName}
                   </span>
                   {boundTags[clone.id] ? (
-                    <span className="inline-flex items-center gap-1 font-mono text-emerald-300">
+                    <span className="inline-flex items-center gap-1 font-mono text-brand-text">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       {boundTags[clone.id]}
                     </span>

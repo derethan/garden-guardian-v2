@@ -41,8 +41,8 @@ function RatingRow({
               onClick={() => onChange(active ? null : n)}
               className={`flex h-9 w-9 items-center justify-center rounded-xl border text-xs font-bold transition cursor-pointer ${
                 active
-                  ? 'border-emerald-500 bg-emerald-500 text-emerald-950'
-                  : 'border-border-subtle bg-bg text-fg-muted hover:border-emerald-500/40 hover:text-fg'
+                  ? 'border-brand bg-brand text-brand-fg'
+                  : 'border-border-subtle bg-bg text-fg-muted hover:border-brand-border hover:text-fg'
               }`}
             >
               {n}
@@ -167,7 +167,7 @@ export function PhenoEvaluationForm({ plant }: PhenoEvaluationFormProps) {
       <Card className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Award className="h-4 w-4 text-emerald-400" />
+            <Award className="h-4 w-4 text-brand-text" />
             <span className="text-sm font-semibold text-fg">
               Phenotype Verdict ({plant.phenotypeCode})
             </span>
@@ -221,7 +221,7 @@ export function PhenoEvaluationForm({ plant }: PhenoEvaluationFormProps) {
       <Card className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="flex items-center gap-1.5 text-sm font-semibold text-fg">
-            <Star className="h-4 w-4 text-amber-400" />
+            <Star className="h-4 w-4 text-amber-600 dark:text-amber-400" />
             Harvest &amp; Cure Traits
           </h3>
           <PhotoCaptureButton
@@ -266,7 +266,7 @@ export function PhenoEvaluationForm({ plant }: PhenoEvaluationFormProps) {
                   onClick={() => toggleTag(tag)}
                   className={`rounded-full border px-3 py-1 text-xs font-medium transition cursor-pointer ${
                     selected
-                      ? 'border-emerald-500 bg-emerald-500/20 text-emerald-200'
+                      ? 'border-brand bg-brand-subtle text-brand-text'
                       : 'border-border-subtle bg-bg text-fg-muted hover:text-fg'
                   }`}
                 >
@@ -311,7 +311,7 @@ export function PhenoEvaluationForm({ plant }: PhenoEvaluationFormProps) {
               <Button
                 size="sm"
                 variant="ghost"
-                className="text-rose-300"
+                className="text-rose-700 dark:text-rose-300"
                 disabled={clearEvalMutation.isPending}
                 onClick={() => {
                   if (window.confirm('Clear all evaluation scores for this plant?')) {

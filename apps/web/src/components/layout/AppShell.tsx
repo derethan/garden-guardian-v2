@@ -19,6 +19,7 @@ import { useRepository } from '../../data/RepositoryContext';
 import { cn } from '../../lib/cn';
 import { ModalDialog } from '../ui/ModalDialog';
 import { Button } from '../ui/primitives';
+import { ThemeQuickToggle } from '../ui/ThemeToggle';
 import { QrScannerModal } from '../../features/qr-tags/QrScannerModal';
 
 export function AppShell() {
@@ -45,13 +46,13 @@ export function AppShell() {
     <div className="flex min-h-dvh flex-col bg-bg text-fg">
       {/* Portfolio Demo Mode Banner */}
       {mode === 'demo' ? (
-        <div className="no-print border-b border-emerald-500/30 bg-emerald-950/60 px-3 py-2 text-xs">
+        <div className="no-print border-b border-brand-border bg-brand-subtle px-3 py-2 text-xs">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 font-semibold text-emerald-300">
+              <span className="rounded-md bg-brand/15 px-2 py-0.5 font-semibold text-brand-text">
                 DEMO MODE
               </span>
-              <div className="inline-flex rounded-lg border border-emerald-500/30 bg-bg/60 p-0.5">
+              <div className="inline-flex rounded-lg border border-brand-border bg-surface/80 dark:bg-bg/60 p-0.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -61,7 +62,7 @@ export function AppShell() {
                   className={cn(
                     'rounded-md px-2 py-0.5 text-[11px] font-medium transition cursor-pointer',
                     demoDataset === 'cannabis'
-                      ? 'bg-emerald-500 text-emerald-950'
+                      ? 'bg-brand text-brand-fg'
                       : 'text-fg-muted hover:text-fg',
                   )}
                 >
@@ -76,7 +77,7 @@ export function AppShell() {
                   className={cn(
                     'rounded-md px-2 py-0.5 text-[11px] font-medium transition cursor-pointer',
                     demoDataset === 'botanical'
-                      ? 'bg-emerald-500 text-emerald-950'
+                      ? 'bg-brand text-brand-fg'
                       : 'text-fg-muted hover:text-fg',
                   )}
                 >
@@ -92,7 +93,7 @@ export function AppShell() {
                 className="min-h-7 px-2.5 text-[11px]"
                 onClick={() => setScannerOpen(true)}
               >
-                <QrCode className="h-3.5 w-3.5 text-emerald-400" />
+                <QrCode className="h-3.5 w-3.5 text-brand-text" />
                 Simulate QR Scan
               </Button>
               <Button
@@ -152,6 +153,7 @@ export function AppShell() {
               <QrCode className="h-4 w-4" />
               <span className="hidden sm:inline">Scan QR</span>
             </Button>
+            <ThemeQuickToggle />
             <Button
               size="icon"
               variant="ghost"
@@ -180,7 +182,7 @@ export function AppShell() {
             type="button"
             onClick={() => setScannerOpen(true)}
             aria-label="Scan QR Code"
-            className="mx-auto -mt-5 flex h-13 w-13 items-center justify-center rounded-2xl bg-emerald-500 text-emerald-950 shadow-lg shadow-emerald-950/60 active:scale-95 cursor-pointer"
+            className="mx-auto -mt-5 flex h-13 w-13 items-center justify-center rounded-2xl bg-brand text-brand-fg shadow-lg shadow-brand/30 active:scale-95 cursor-pointer"
           >
             <QrCode className="h-6 w-6" />
           </button>
@@ -207,28 +209,28 @@ export function AppShell() {
             <MenuLink
               to="/"
               end
-              icon={<LayoutGrid className="h-4 w-4 text-emerald-400" />}
+              icon={<LayoutGrid className="h-4 w-4 text-brand-text" />}
               label="Grow Zones"
               description="Spaces, tents, and batch watering/feeding"
               onClick={() => setMenuOpen(false)}
             />
             <MenuLink
               to="/plants"
-              icon={<Sprout className="h-4 w-4 text-emerald-400" />}
+              icon={<Sprout className="h-4 w-4 text-brand-text" />}
               label="Plants"
               description="Seed plants, mothers, and clones"
               onClick={() => setMenuOpen(false)}
             />
             <MenuLink
               to="/manage"
-              icon={<Dna className="h-4 w-4 text-emerald-400" />}
+              icon={<Dna className="h-4 w-4 text-brand-text" />}
               label="Genetics & Runs"
               description="Manage cultivars, phenotypes, and grow runs"
               onClick={() => setMenuOpen(false)}
             />
             <MenuLink
               to="/compare"
-              icon={<BarChart3 className="h-4 w-4 text-emerald-400" />}
+              icon={<BarChart3 className="h-4 w-4 text-brand-text" />}
               label="Pheno Comparison"
               description="Compare scores, yields, and keeper verdicts"
               onClick={() => setMenuOpen(false)}
@@ -241,14 +243,14 @@ export function AppShell() {
             </div>
             <MenuLink
               to="/presets"
-              icon={<FlaskConical className="h-4 w-4 text-sky-400" />}
+              icon={<FlaskConical className="h-4 w-4 text-sky-600 dark:text-sky-400" />}
               label="Feed Presets"
               description="Saved nutrient recipes and target pH/EC/PPM"
               onClick={() => setMenuOpen(false)}
             />
             <MenuLink
               to="/tags"
-              icon={<Tag className="h-4 w-4 text-sky-400" />}
+              icon={<Tag className="h-4 w-4 text-sky-600 dark:text-sky-400" />}
               label="QR Tags"
               description="Generate, label, and print reusable pot stakes"
               onClick={() => setMenuOpen(false)}
@@ -269,7 +271,7 @@ export function AppShell() {
             {user?.role === 'admin' ? (
               <MenuLink
                 to="/admin/users"
-                icon={<Shield className="h-4 w-4 text-violet-300" />}
+                icon={<Shield className="h-4 w-4 text-violet-600 dark:text-violet-300" />}
                 label="Admin Users"
                 description="Manage users, roles, and shared households"
                 onClick={() => setMenuOpen(false)}
@@ -281,7 +283,7 @@ export function AppShell() {
             <div className="border-t border-border-subtle pt-3">
               <Button
                 variant="outline"
-                className="w-full justify-start text-rose-300 hover:bg-rose-950/30"
+                className="w-full justify-start text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/30"
                 onClick={() => {
                   setMenuOpen(false);
                   void handleLogout();
@@ -307,7 +309,7 @@ function TopNavItem({ to, label, end }: { to: string; label: string; end?: boole
         cn(
           'rounded-lg px-3 py-1.5 text-sm font-medium transition',
           isActive
-            ? 'bg-emerald-500/15 text-emerald-300'
+            ? 'bg-brand-subtle text-brand-text'
             : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
         )
       }
@@ -335,7 +337,7 @@ function MobileNavItem({
       className={({ isActive }) =>
         cn(
           'flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium transition',
-          isActive ? 'text-emerald-400' : 'text-fg-muted',
+          isActive ? 'text-brand-text' : 'text-fg-muted',
         )
       }
     >
@@ -369,8 +371,8 @@ function MenuLink({
         cn(
           'flex items-center gap-3 rounded-xl border px-3 py-2.5 transition',
           isActive
-            ? 'border-emerald-500/40 bg-emerald-500/10 text-fg'
-            : 'border-border-subtle bg-bg hover:border-emerald-500/30 hover:bg-surface-elevated',
+            ? 'border-brand-border bg-brand-subtle text-fg'
+            : 'border-border-subtle bg-bg hover:border-brand-border hover:bg-surface-elevated',
         )
       }
     >

@@ -121,7 +121,7 @@ export function ZoneBatchActionSheet({
                   onClick={() => setFeedPresetId(preset.id)}
                   className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition cursor-pointer ${
                     effectivePresetId === preset.id
-                      ? 'border-emerald-500 bg-emerald-500/15 text-fg'
+                      ? 'border-brand bg-brand-subtle text-fg'
                       : 'border-border-subtle bg-bg text-fg-muted hover:text-fg'
                   }`}
                 >
@@ -131,7 +131,7 @@ export function ZoneBatchActionSheet({
                       <div className="text-[11px] text-fg-muted">{preset.description}</div>
                     ) : null}
                   </div>
-                  <div className="font-mono text-[11px] text-emerald-300">
+                  <div className="font-mono text-[11px] text-brand-text">
                     {preset.targetPh != null ? `pH ${preset.targetPh}` : ''}
                     {preset.targetEc != null ? ` · EC ${preset.targetEc}` : ''}
                   </div>
@@ -150,7 +150,7 @@ export function ZoneBatchActionSheet({
               <button
                 type="button"
                 onClick={() => setSelectedIds(new Set(activePlants.map((p) => p.id)))}
-                className="text-emerald-400 hover:underline cursor-pointer"
+                className="text-brand-text hover:underline cursor-pointer"
               >
                 Select All
               </button>
@@ -174,7 +174,7 @@ export function ZoneBatchActionSheet({
                   onClick={() => togglePlant(p.id)}
                   className={`flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-left transition cursor-pointer ${
                     checked
-                      ? 'border-emerald-500/40 bg-emerald-950/20'
+                      ? 'border-brand-border bg-brand-subtle'
                       : 'border-border-subtle bg-bg opacity-60'
                   }`}
                 >
@@ -182,7 +182,7 @@ export function ZoneBatchActionSheet({
                     <span
                       className={`flex h-5 w-5 items-center justify-center rounded-md border ${
                         checked
-                          ? 'border-emerald-500 bg-emerald-500 text-emerald-950'
+                          ? 'border-brand bg-brand text-brand-fg'
                           : 'border-border-subtle bg-surface'
                       }`}
                     >

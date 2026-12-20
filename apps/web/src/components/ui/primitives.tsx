@@ -13,7 +13,7 @@ type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
 type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 
 const buttonVariants: Record<ButtonVariant, string> = {
-  primary: 'bg-emerald-500 text-emerald-950 hover:bg-emerald-400 font-semibold shadow-sm',
+  primary: 'bg-brand text-brand-fg hover:bg-brand-strong font-semibold shadow-sm',
   secondary: 'bg-surface-elevated text-fg hover:bg-border-subtle border border-border-subtle',
   outline: 'border border-border-subtle bg-transparent text-fg hover:bg-surface-elevated',
   ghost: 'bg-transparent text-fg-muted hover:text-fg hover:bg-surface-elevated',
@@ -69,11 +69,13 @@ type BadgeTone = 'neutral' | 'emerald' | 'amber' | 'sky' | 'rose' | 'violet';
 
 const badgeTones: Record<BadgeTone, string> = {
   neutral: 'bg-surface-elevated text-fg-muted border-border-subtle',
-  emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-  amber: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-  sky: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
-  rose: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-  violet: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
+  emerald: 'bg-brand-subtle text-brand-text border-brand-border',
+  amber:
+    'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
+  sky: 'bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30',
+  rose: 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30',
+  violet:
+    'bg-violet-50 text-violet-800 border-violet-200 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/30',
 };
 
 export function Badge({
@@ -102,10 +104,10 @@ export function Input({
     <input
       aria-invalid={error || undefined}
       className={cn(
-        'w-full min-h-11 rounded-xl border bg-bg px-3.5 py-2 text-sm text-fg placeholder:text-fg-muted/70 focus:outline-none transition',
+        'w-full min-h-11 rounded-xl border bg-surface dark:bg-bg px-3.5 py-2 text-sm text-fg placeholder:text-fg-muted/70 focus:outline-none transition',
         error
-          ? 'border-rose-500/80 ring-1 ring-rose-500/30 focus:border-rose-400'
-          : 'border-border-subtle focus:border-emerald-500',
+          ? 'border-rose-500/80 ring-1 ring-rose-500/30 focus:border-rose-500 dark:focus:border-rose-400'
+          : 'border-border-subtle focus:border-brand',
         className,
       )}
       {...props}
@@ -122,10 +124,10 @@ export function Select({
     <select
       aria-invalid={error || undefined}
       className={cn(
-        'w-full min-h-11 rounded-xl border bg-bg px-3.5 py-2 text-sm text-fg focus:outline-none transition',
+        'w-full min-h-11 rounded-xl border bg-surface dark:bg-bg px-3.5 py-2 text-sm text-fg focus:outline-none transition',
         error
-          ? 'border-rose-500/80 ring-1 ring-rose-500/30 focus:border-rose-400'
-          : 'border-border-subtle focus:border-emerald-500',
+          ? 'border-rose-500/80 ring-1 ring-rose-500/30 focus:border-rose-500 dark:focus:border-rose-400'
+          : 'border-border-subtle focus:border-brand',
         className,
       )}
       {...props}
@@ -142,10 +144,10 @@ export function Textarea({
     <textarea
       aria-invalid={error || undefined}
       className={cn(
-        'w-full rounded-xl border bg-bg px-3.5 py-2.5 text-sm text-fg placeholder:text-fg-muted/70 focus:outline-none transition',
+        'w-full rounded-xl border bg-surface dark:bg-bg px-3.5 py-2.5 text-sm text-fg placeholder:text-fg-muted/70 focus:outline-none transition',
         error
-          ? 'border-rose-500/80 ring-1 ring-rose-500/30 focus:border-rose-400'
-          : 'border-border-subtle focus:border-emerald-500',
+          ? 'border-rose-500/80 ring-1 ring-rose-500/30 focus:border-rose-500 dark:focus:border-rose-400'
+          : 'border-border-subtle focus:border-brand',
         className,
       )}
       {...props}
@@ -176,15 +178,15 @@ export function FormField({
         htmlFor={htmlFor}
         className={cn(
           'block text-xs font-medium',
-          error ? 'text-rose-300' : 'text-fg-muted',
+          error ? 'text-rose-700 dark:text-rose-300' : 'text-fg-muted',
         )}
       >
         {label}
-        {required ? <span className="ml-0.5 text-rose-400" aria-hidden="true">*</span> : null}
+        {required ? <span className="ml-0.5 text-rose-600 dark:text-rose-400" aria-hidden="true">*</span> : null}
       </label>
       {children}
       {error ? (
-        <p role="alert" className="flex items-center gap-1 text-xs text-rose-300">
+        <p role="alert" className="flex items-center gap-1 text-xs text-rose-700 dark:text-rose-300">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
           <span>{error}</span>
         </p>
@@ -207,9 +209,12 @@ export function FormAlert({
   className?: string;
 }) {
   const styles = {
-    error: 'border-rose-500/40 bg-rose-950/35 text-rose-200',
-    warning: 'border-amber-500/40 bg-amber-950/35 text-amber-200',
-    info: 'border-sky-500/40 bg-sky-950/35 text-sky-200',
+    error:
+      'border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-500/40 dark:bg-rose-950/35 dark:text-rose-200',
+    warning:
+      'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200',
+    info:
+      'border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-500/40 dark:bg-sky-950/35 dark:text-sky-200',
   }[tone];
 
   const Icon = tone === 'error' ? AlertCircle : tone === 'warning' ? AlertTriangle : Info;

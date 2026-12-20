@@ -78,7 +78,7 @@ export function GrowRunSelect({
       </div>
 
       {creating ? (
-        <div className="space-y-1.5 rounded-xl border border-emerald-500/30 bg-bg p-2.5">
+        <div className="space-y-1.5 rounded-xl border border-brand-border bg-bg p-2.5">
           <div className="flex gap-2">
             <Input
               error={Boolean(error)}
@@ -104,7 +104,7 @@ export function GrowRunSelect({
               {createRunMutation.isPending ? 'Adding…' : 'Add'}
             </Button>
           </div>
-          {error ? <p className="text-xs text-rose-300">{error}</p> : null}
+          {error ? <p className="text-xs text-rose-700 dark:text-rose-300">{error}</p> : null}
         </div>
       ) : null}
     </div>

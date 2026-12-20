@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Laptop, LogOut, Shield, User } from 'lucide-react';
+import { KeyRound, Laptop, LogOut, Palette, Shield, User } from 'lucide-react';
 import { toast } from 'sonner';
 import { useRepository } from '../../data/RepositoryContext';
 import { formatRelativeTime } from '../../lib/cn';
 import { Badge, Button, Card, Input } from '../../components/ui/primitives';
+import { ThemeSegmentedControl } from '../../components/ui/ThemeToggle';
 
 export function AccountPage() {
   const { repository, user, mode, refreshSession } = useRepository();
@@ -90,11 +91,24 @@ export function AccountPage() {
         </p>
       </div>
 
+      {/* Appearance */}
+      <Card className="space-y-3">
+        <div className="flex items-center gap-2 text-sm font-semibold text-fg">
+          <Palette className="h-4 w-4 text-brand-text" />
+          <span>Appearance</span>
+        </div>
+        <p className="text-xs text-fg-muted">
+          Choose how Garden Guardian looks on this device. System follows your OS preference and
+          defaults to Dark when unset.
+        </p>
+        <ThemeSegmentedControl />
+      </Card>
+
       {/* Profile */}
       <Card className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-fg">
-            <User className="h-4 w-4 text-emerald-400" />
+            <User className="h-4 w-4 text-brand-text" />
             <span>Profile</span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -119,7 +133,7 @@ export function AccountPage() {
 
         {emailChanged ? (
           <div className="space-y-1">
-            <label className="text-xs font-medium text-amber-300">
+            <label className="text-xs font-medium text-amber-700 dark:text-amber-300">
               Current Password (required to confirm email change)
             </label>
             <Input
@@ -144,7 +158,7 @@ export function AccountPage() {
       {/* Change Password */}
       <Card className="space-y-3">
         <div className="flex items-center gap-2 text-sm font-semibold text-fg">
-          <KeyRound className="h-4 w-4 text-emerald-400" />
+          <KeyRound className="h-4 w-4 text-brand-text" />
           <span>Change Password</span>
         </div>
 
@@ -193,7 +207,7 @@ export function AccountPage() {
       <Card className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-fg">
-            <Laptop className="h-4 w-4 text-emerald-400" />
+            <Laptop className="h-4 w-4 text-brand-text" />
             <span>Active Sessions ({sessions.length})</span>
           </div>
           {sessions.filter((s) => !s.isCurrent).length > 0 ? (
@@ -231,7 +245,7 @@ export function AccountPage() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="text-rose-300"
+                  className="text-rose-700 dark:text-rose-300"
                   onClick={() => revokeMutation.mutate(s.id)}
                 >
                   Revoke

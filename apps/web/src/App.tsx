@@ -6,6 +6,7 @@ import { AuthGuard } from './components/layout/AuthGuard';
 import { PwaBanners } from './components/pwa/PwaBanners';
 import { SplashScreen } from './components/pwa/SplashScreen';
 import { RepositoryProvider } from './data/RepositoryContext';
+import { ThemeProvider, useTheme } from './lib/ThemeContext';
 import { AccountPage } from './features/account/AccountPage';
 import { AdminUsersPage } from './features/admin/AdminUsersPage';
 import { LoginPage } from './features/auth/LoginPage';
@@ -27,34 +28,41 @@ const queryClient = new QueryClient({
   },
 });
 
+function ThemedToaster() {
+  const { resolvedTheme } = useTheme();
+  return <Toaster theme={resolvedTheme} position="top-center" richColors />;
+}
+
 export function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <RepositoryProvider>
-        <BrowserRouter basename={import.meta.env.BASE_URL}>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route element={<AuthGuard />}>
-              <Route element={<AppShell />}>
-                <Route path="/" element={<ZonesPage />} />
-                <Route path="/plants" element={<PlantsListPage />} />
-                <Route path="/plants/:plantId" element={<PlantDetailPage />} />
-                <Route path="/t/:tagCode" element={<TagResolverPage />} />
-                <Route path="/tags" element={<TagManagementPage />} />
-                <Route path="/presets" element={<FeedPresetsPage />} />
-                <Route path="/compare" element={<PhenoComparisonPage />} />
-                <Route path="/manage" element={<ManageLibraryPage />} />
-                <Route path="/account" element={<AccountPage />} />
-                <Route path="/admin/users" element={<AdminUsersPage />} />
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <RepositoryProvider>
+          <BrowserRouter basename={import.meta.env.BASE_URL}>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route element={<AuthGuard />}>
+                <Route element={<AppShell />}>
+                  <Route path="/" element={<ZonesPage />} />
+                  <Route path="/plants" element={<PlantsListPage />} />
+                  <Route path="/plants/:plantId" element={<PlantDetailPage />} />
+                  <Route path="/t/:tagCode" element={<TagResolverPage />} />
+                  <Route path="/tags" element={<TagManagementPage />} />
+                  <Route path="/presets" element={<FeedPresetsPage />} />
+                  <Route path="/compare" element={<PhenoComparisonPage />} />
+                  <Route path="/manage" element={<ManageLibraryPage />} />
+                  <Route path="/account" element={<AccountPage />} />
+                  <Route path="/admin/users" element={<AdminUsersPage />} />
+                </Route>
               </Route>
-            </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </BrowserRouter>
-        <SplashScreen />
-        <PwaBanners />
-        <Toaster theme="dark" position="top-center" richColors />
-      </RepositoryProvider>
-    </QueryClientProvider>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </BrowserRouter>
+          <SplashScreen />
+          <PwaBanners />
+          <ThemedToaster />
+        </RepositoryProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }
