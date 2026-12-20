@@ -10,6 +10,7 @@ import {
 } from '@gg/shared';
 import { RepositoryError } from '../../data/apiRepository';
 import { useRepository } from '../../data/RepositoryContext';
+import { GrowRunSelect } from '../../components/ui/GrowRunSelect';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import { Badge, Button, Input, Select } from '../../components/ui/primitives';
 import { QrScannerModal } from './QrScannerModal';
@@ -227,17 +228,10 @@ export function TakeClonesWizard({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-3">
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-fg-muted">Grow Run (optional)</label>
-                <Select value={runId} onChange={(e) => setRunId(e.target.value)}>
-                  <option value="">No specific run</option>
-                  {runs.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </Select>
+                <GrowRunSelect runs={runs} value={runId} onChange={setRunId} emptyLabel="No specific run" />
               </div>
 
               <div className="space-y-1.5">

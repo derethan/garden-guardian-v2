@@ -28,6 +28,7 @@ import {
 } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
 import { formatRelativeTime, toLocalDatetimeInputValue } from '../../lib/cn';
+import { GrowRunSelect } from '../../components/ui/GrowRunSelect';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import {
   Badge,
@@ -522,14 +523,7 @@ export function PlantDetailPage() {
               </Select>
             </FormField>
             <FormField label="Grow Run">
-              <Select value={editRunId} onChange={(e) => setEditRunId(e.target.value)}>
-                <option value="">None</option>
-                {runs.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </Select>
+              <GrowRunSelect runs={runs} value={editRunId} onChange={setEditRunId} />
             </FormField>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

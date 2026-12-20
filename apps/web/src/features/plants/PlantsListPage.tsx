@@ -14,6 +14,7 @@ import {
   type PlantStatus,
 } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
+import { GrowRunSelect } from '../../components/ui/GrowRunSelect';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import {
   Badge,
@@ -37,25 +38,29 @@ interface PlantFormErrors {
   zoneId?: string;
 }
 
-function deriveGeneticsFromPlantName(rawName: string): { cultivar: string; code: string } {
-  const trimmed = rawName.trim();
-  if (!trimmed) return { cultivar: '', code: '' };
-
-  // Extract trailing/inline pheno number like "#4" or "#12"
-  const numMatch = trimmed.match(/#\s*(\d{1,3})\b/);
-  const numPart = numMatch?.[1] ? numMatch[1].padStart(2, '0') : '01';
-
-  // Strip parentheticals like "(Mother)" and "#4" suffix to get clean strain name
-  const cultivar = trimmed
+function deriveCultivarFromPlantName(rawName: string): string {
+  return rawName
+    .trim()
     .replace(/\([^)]*\)/g, ' ')
     .replace(/#\s*\d+\b/g, ' ')
     .replace(/[-–—]\s*(mother|mom|clone|cut|seed|backup)\b/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
 
-  if (!cultivar) return { cultivar: '', code: '' };
+function derivePhenoCodeFromCultivar(cultivarName: string, plantDisplayName = ''): string {
+  const cleanCultivar = cultivarName.trim();
+  if (!cleanCultivar) return '';
 
-  const words = cultivar.split(/\s+/).filter((w) => /[A-Za-z0-9]/.test(w));
+  const numMatch =
+    cleanCultivar.match(/#\s*(\d{1,3})\b/) ?? plantDisplayName.match(/#\s*(\d{1,3})\b/);
+  const numPart = numMatch?.[1] ? numMatch[1].padStart(2, '0') : '01';
+
+  const words = cleanCultivar
+    .replace(/#\s*\d+\b/g, ' ')
+    .split(/\s+/)
+    .filter((w) => /[A-Za-z0-9]/.test(w));
+
   let prefix = '';
   if (words.length >= 2) {
     prefix = words
@@ -66,11 +71,7 @@ function deriveGeneticsFromPlantName(rawName: string): { cultivar: string; code:
     prefix = (words[0] ?? '').replace(/[^A-Za-z0-9]/g, '').slice(0, 3);
   }
 
-  const cleanPrefix = prefix.toUpperCase() || 'PH';
-  return {
-    cultivar,
-    code: `${cleanPrefix}-${numPart}`,
-  };
+  return `${prefix.toUpperCase() || 'PH'}-${numPart}`;
 }
 
 export function PlantsListPage() {
@@ -146,15 +147,30 @@ export function PlantsListPage() {
     clearError('displayName');
 
     if (geneticsMode === 'new') {
-      const derived = deriveGeneticsFromPlantName(nextName);
+      const effectiveCultivar = cultivarTouched
+        ? newCultivarName
+        : deriveCultivarFromPlantName(nextName);
       if (!cultivarTouched) {
-        setNewCultivarName(derived.cultivar);
-        if (derived.cultivar) clearError('newCultivarName');
+        setNewCultivarName(effectiveCultivar);
+        if (effectiveCultivar) clearError('newCultivarName');
       }
       if (!phenoCodeTouched) {
-        setNewPhenoCode(derived.code);
-        if (derived.code) clearError('newPhenoCode');
+        const nextCode = derivePhenoCodeFromCultivar(effectiveCultivar, nextName);
+        setNewPhenoCode(nextCode);
+        if (nextCode) clearError('newPhenoCode');
       }
+    }
+  }
+
+  function handleCultivarNameChange(nextCultivar: string) {
+    setNewCultivarName(nextCultivar);
+    setCultivarTouched(nextCultivar.trim().length > 0);
+    clearError('newCultivarName');
+
+    if (!phenoCodeTouched) {
+      const nextCode = derivePhenoCodeFromCultivar(nextCultivar, displayName);
+      setNewPhenoCode(nextCode);
+      if (nextCode) clearError('newPhenoCode');
     }
   }
 
@@ -466,14 +482,15 @@ export function PlantsListPage() {
                   onClick={() => {
                     setGeneticsMode('new');
                     clearError('phenotypeId');
-                    if (displayName.trim()) {
-                      const derived = deriveGeneticsFromPlantName(displayName);
-                      if (!cultivarTouched && !newCultivarName.trim()) {
-                        setNewCultivarName(derived.cultivar);
-                      }
-                      if (!phenoCodeTouched && !newPhenoCode.trim()) {
-                        setNewPhenoCode(derived.code);
-                      }
+                    const effectiveCultivar =
+                      !cultivarTouched && !newCultivarName.trim()
+                        ? deriveCultivarFromPlantName(displayName)
+                        : newCultivarName;
+                    if (!cultivarTouched && !newCultivarName.trim() && effectiveCultivar) {
+                      setNewCultivarName(effectiveCultivar);
+                    }
+                    if (!phenoCodeTouched && !newPhenoCode.trim() && effectiveCultivar) {
+                      setNewPhenoCode(derivePhenoCodeFromCultivar(effectiveCultivar, displayName));
                     }
                   }}
                   className={`rounded-md px-2.5 py-1 font-medium transition cursor-pointer ${
@@ -537,11 +554,7 @@ export function PlantsListPage() {
                       list="existing-cultivars-list"
                       error={Boolean(errors.newCultivarName)}
                       value={newCultivarName}
-                      onChange={(e) => {
-                        setNewCultivarName(e.target.value);
-                        setCultivarTouched(e.target.value.trim().length > 0);
-                        clearError('newCultivarName');
-                      }}
+                      onChange={(e) => handleCultivarNameChange(e.target.value)}
                       placeholder="e.g., Blue Dream"
                     />
                     <datalist id="existing-cultivars-list">
@@ -621,14 +634,7 @@ export function PlantsListPage() {
             label="Grow Run"
             helperText="Optional — group plants together for harvest-cycle comparison."
           >
-            <Select value={runId} onChange={(e) => setRunId(e.target.value)}>
-              <option value="">None (Unassigned)</option>
-              {runs.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </Select>
+            <GrowRunSelect runs={runs} value={runId} onChange={setRunId} />
           </FormField>
 
           <div className="flex justify-end gap-2 border-t border-border-subtle pt-3">
