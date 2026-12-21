@@ -43,16 +43,16 @@ export function AppShell() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-bg text-fg">
+    <div className="flex min-h-dvh flex-col text-fg">
       {/* Portfolio Demo Mode Banner */}
       {mode === 'demo' ? (
-        <div className="no-print border-b border-brand-border bg-brand-subtle px-3 py-2 text-xs">
+        <div className="no-print border-b border-brand-border bg-brand-subtle dark:border-border-subtle dark:bg-surface/90 px-3 py-2 text-xs backdrop-blur-md">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="rounded-md bg-brand/15 px-2 py-0.5 font-semibold text-brand-text">
+              <span className="rounded-md border border-brand-border/70 bg-brand/15 px-2 py-0.5 font-semibold text-brand-text">
                 DEMO MODE
               </span>
-              <div className="inline-flex rounded-lg border border-brand-border bg-surface/80 dark:bg-bg/60 p-0.5">
+              <div className="inline-flex rounded-lg border border-brand-border dark:border-border-subtle bg-surface/80 dark:bg-input-bg p-0.5">
                 <button
                   type="button"
                   onClick={() => {
@@ -127,18 +127,18 @@ export function AppShell() {
       ) : null}
 
       {/* Top App Header */}
-      <header className="no-print sticky top-0 z-30 border-b border-border-subtle bg-bg/90 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4">
-          <Link to="/" className="flex items-center gap-2.5">
+      <header className="no-print sticky top-0 z-30 border-b border-border-subtle bg-bg/85 backdrop-blur-xl dark:shadow-[0_1px_0_rgba(255,255,255,0.03)]">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-2 px-4">
+          <Link to="/" className="flex shrink-0 items-center gap-2.5 whitespace-nowrap">
             <img
               src={`${import.meta.env.BASE_URL}icons/pwa-192x192.png`}
               alt="Garden Guardian"
-              className="h-8 w-8 object-contain"
+              className="h-8 w-8 shrink-0 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)]"
             />
             <span className="font-bold tracking-tight text-fg">Garden Guardian</span>
           </Link>
 
-          <nav className="hidden items-center gap-1 md:flex">
+          <nav className="hidden items-center gap-0.5 lg:gap-1 md:flex">
             <TopNavItem to="/" label="Zones" end />
             <TopNavItem to="/plants" label="Plants" />
             <TopNavItem to="/compare" label="Compare" />
@@ -148,9 +148,9 @@ export function AppShell() {
             {user?.role === 'admin' ? <TopNavItem to="/admin/users" label="Users" /> : null}
           </nav>
 
-          <div className="flex items-center gap-1.5">
-            <Button size="sm" onClick={() => setScannerOpen(true)}>
-              <QrCode className="h-4 w-4" />
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button size="sm" className="whitespace-nowrap" onClick={() => setScannerOpen(true)}>
+              <QrCode className="h-4 w-4 shrink-0" />
               <span className="hidden sm:inline">Scan QR</span>
             </Button>
             <ThemeQuickToggle />
@@ -173,7 +173,7 @@ export function AppShell() {
       </main>
 
       {/* Mobile-First Bottom Navigation */}
-      <nav className="no-print fixed right-0 bottom-0 left-0 z-30 border-t border-border-subtle bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden">
+      <nav className="no-print fixed right-0 bottom-0 left-0 z-30 border-t border-border-subtle bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] sm:hidden">
         <div className="mx-auto grid max-w-lg grid-cols-5 items-center px-2 py-1.5">
           <MobileNavItem to="/" icon={<LayoutGrid className="h-5 w-5" />} label="Zones" end />
           <MobileNavItem to="/plants" icon={<Sprout className="h-5 w-5" />} label="Plants" />
@@ -182,7 +182,7 @@ export function AppShell() {
             type="button"
             onClick={() => setScannerOpen(true)}
             aria-label="Scan QR Code"
-            className="mx-auto -mt-5 flex h-13 w-13 items-center justify-center rounded-2xl bg-brand text-brand-fg shadow-lg shadow-brand/30 active:scale-95 cursor-pointer"
+            className="mx-auto -mt-5 flex h-13 w-13 items-center justify-center rounded-2xl bg-brand text-brand-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_8px_20px_-4px_rgba(24,134,36,0.55)] active:scale-95 cursor-pointer"
           >
             <QrCode className="h-6 w-6" />
           </button>
@@ -307,10 +307,10 @@ function TopNavItem({ to, label, end }: { to: string; label: string; end?: boole
       end={end}
       className={({ isActive }) =>
         cn(
-          'rounded-lg px-3 py-1.5 text-sm font-medium transition',
+          'whitespace-nowrap rounded-lg border px-2.5 lg:px-3 py-1.5 text-sm font-medium transition',
           isActive
-            ? 'bg-brand-subtle text-brand-text'
-            : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
+            ? 'border-brand-border/80 bg-brand-subtle text-brand-text'
+            : 'border-transparent text-fg-muted hover:bg-surface-elevated hover:text-fg',
         )
       }
     >

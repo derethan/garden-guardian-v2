@@ -308,7 +308,7 @@ export function PhenoComparisonPage() {
 
           {sorted.length === 0 ? (
             <Card className="col-span-full py-12 text-center text-sm text-fg-muted">
-              <Sprout className="mx-auto mb-2 h-6 w-6 text-emerald-500/60" />
+              <Sprout className="mx-auto mb-2 h-6 w-6 text-brand/60" />
               No phenotypes match the selected filters.
             </Card>
           ) : null}

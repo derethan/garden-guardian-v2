@@ -3,23 +3,27 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-bg: #090d0b;
-  --color-surface: #111815;
-  --color-surface-elevated: #17211d;
-  --color-border-subtle: #23312b;
-  --color-fg: #ecfdf5;
-  --color-fg-muted: #94a89e;
-  --color-brand: #10b981;
-  --color-brand-strong: #059669;
-  --color-brand-fg: #022c22;
-  --color-brand-text: #34d399;
-  --color-brand-subtle: #0d2b20;
-  --color-brand-border: #1b4d3a;
+  --color-bg: #0c1012;
+  --color-surface: #141a1d;
+  --color-surface-elevated: #1d2529;
+  --color-input-bg: #0a0d10;
+  --color-border-subtle: #2b353b;
+  --color-fg: #f1f5f3;
+  --color-fg-muted: #96a3ae;
+  --color-brand: #188624;
+  --color-brand-strong: #1f9b2d;
+  --color-brand-fg: #ffffff;
+  --color-brand-text: #4fd65e;
+  --color-brand-subtle: #122717;
+  --color-brand-border: #23542b;
 }
 
 :root {
   color-scheme: dark light;
   accent-color: var(--color-brand);
+  --scrollbar-track: #0c1012;
+  --scrollbar-thumb: #2b353b;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 
   &:has(> head > meta[name="color-scheme"][content="dark"]) {
     color-scheme: dark;
@@ -39,6 +43,7 @@
   --color-bg: #f3f5f4;
   --color-surface: #ffffff;
   --color-surface-elevated: #e8ecea;
+  --color-input-bg: #ffffff;
   --color-border-subtle: #cfd6d2;
   --color-fg: #111c15;
   --color-fg-muted: #4b5952;
@@ -48,6 +53,8 @@
   --color-brand-text: #0c6917;
   --color-brand-subtle: #e6f4e8;
   --color-brand-border: #b3dab8;
+  --scrollbar-track: #ecefed;
+  --scrollbar-thumb: #b4beb8;
 }
 
 /* No-JS fallback when OS prefers light mode */
@@ -56,6 +63,7 @@
     --color-bg: #f3f5f4;
     --color-surface: #ffffff;
     --color-surface-elevated: #e8ecea;
+    --color-input-bg: #ffffff;
     --color-border-subtle: #cfd6d2;
     --color-fg: #111c15;
     --color-fg-muted: #4b5952;
@@ -65,6 +73,26 @@
     --color-brand-text: #0c6917;
     --color-brand-subtle: #e6f4e8;
     --color-brand-border: #b3dab8;
+    --scrollbar-track: #ecefed;
+    --scrollbar-thumb: #b4beb8;
+  }
+}
+
+/* Legacy scrollbar fallback for browsers without standard scrollbar-color */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+    border: 2px solid var(--scrollbar-track);
   }
 }
 
@@ -75,6 +103,16 @@ body {
   min-height: 100dvh;
 }
 
+/* Subtle top ambient Shield-green glow in Dark Mode for canvas depth */
+:root.dark body {
+  background-image: radial-gradient(
+    ellipse 85% 42% at 50% -12%,
+    rgba(24, 134, 36, 0.13),
+    transparent 70%
+  );
+  background-attachment: fixed;
+}
+
 /* Native modal dialog scroll containment (modern-web-guidance: dialog) */
 dialog:modal {
   overscroll-behavior: contain;
@@ -83,12 +121,13 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background-color: rgba(2, 6, 4, 0.78);
-  backdrop-filter: blur(4px);
+  background-color: rgba(5, 8, 10, 0.78);
+  backdrop-filter: blur(6px);
 }
 
 :root.light dialog::backdrop {
   background-color: rgba(17, 28, 21, 0.45);
+  backdrop-filter: blur(4px);
 }
 
 dialog[open] {

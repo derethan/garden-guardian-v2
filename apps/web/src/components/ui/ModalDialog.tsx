@@ -80,7 +80,7 @@ export function ModalDialog({
         onClose();
       }}
       className={cn(
-        'border border-border-subtle bg-surface text-fg shadow-2xl outline-none',
+        'border border-border-subtle bg-surface text-fg shadow-2xl dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_24px_48px_-12px_rgba(0,0,0,0.85)] outline-none',
         variant === 'sheet'
           ? 'mx-auto mt-auto mb-0 w-full max-w-2xl rounded-t-2xl max-h-[90dvh] sm:m-auto sm:w-[calc(100%-2rem)] sm:rounded-2xl'
           : 'm-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl max-h-[88dvh]',

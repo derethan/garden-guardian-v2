@@ -44,7 +44,7 @@ export function ThemeSegmentedControl({ className }: { className?: string }) {
       role="radiogroup"
       aria-label="Theme preference"
       className={cn(
-        'grid grid-cols-3 gap-1.5 rounded-xl border border-border-subtle bg-bg p-1',
+        'grid grid-cols-3 gap-1.5 rounded-xl border border-border-subtle bg-input-bg p-1 dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]',
         className,
       )}
     >

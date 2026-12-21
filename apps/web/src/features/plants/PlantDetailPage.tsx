@@ -638,7 +638,7 @@ export function PlantDetailPage() {
                     setDeleteUnusedPheno(e.target.checked);
                     if (!e.target.checked) setDeleteUnusedCultivar(false);
                   }}
-                  className="h-4 w-4 accent-emerald-500"
+                  className="h-4 w-4 accent-brand"
                 />
                 <span>
                   Also delete unused phenotype{' '}
@@ -652,7 +652,7 @@ export function PlantDetailPage() {
                     type="checkbox"
                     checked={deleteUnusedCultivar}
                     onChange={(e) => setDeleteUnusedCultivar(e.target.checked)}
-                    className="h-4 w-4 accent-emerald-500"
+                    className="h-4 w-4 accent-brand"
                   />
                   <span>
                     Also delete unused cultivar <strong>{plant.cultivarName}</strong>

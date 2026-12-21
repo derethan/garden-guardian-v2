@@ -64,7 +64,7 @@ export function SplashScreen() {
           <img
             src={`${import.meta.env.BASE_URL}icons/pwa-512x512.png`}
             alt="Garden Guardian"
-            className="h-28 w-28 drop-shadow-[0_12px_28px_rgba(15,122,28,0.28)] dark:drop-shadow-[0_12px_32px_rgba(16,185,129,0.35)] sm:h-32 sm:w-32"
+            className="h-28 w-28 drop-shadow-[0_12px_28px_rgba(15,122,28,0.28)] dark:drop-shadow-[0_12px_32px_rgba(24,134,36,0.45)] sm:h-32 sm:w-32"
           />
 
           <div className="mt-5 text-center">

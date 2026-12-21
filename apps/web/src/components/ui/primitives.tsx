@@ -13,11 +13,15 @@ type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
 type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 
 const buttonVariants: Record<ButtonVariant, string> = {
-  primary: 'bg-brand text-brand-fg hover:bg-brand-strong font-semibold shadow-sm',
-  secondary: 'bg-surface-elevated text-fg hover:bg-border-subtle border border-border-subtle',
-  outline: 'border border-border-subtle bg-transparent text-fg hover:bg-surface-elevated',
+  primary:
+    'bg-brand text-brand-fg hover:bg-brand-strong font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_1px_2px_rgba(0,0,0,0.2)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_4px_14px_-4px_rgba(24,134,36,0.55)]',
+  secondary:
+    'bg-surface-elevated text-fg hover:bg-border-subtle/80 border border-border-subtle dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]',
+  outline:
+    'border border-border-subtle bg-transparent text-fg hover:bg-surface-elevated hover:border-fg-muted/40',
   ghost: 'bg-transparent text-fg-muted hover:text-fg hover:bg-surface-elevated',
-  danger: 'bg-rose-600 text-white hover:bg-rose-500 font-semibold',
+  danger:
+    'bg-rose-600 text-white hover:bg-rose-500 font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.18)]',
 };
 
 const buttonSizes: Record<ButtonSize, string> = {
@@ -43,7 +47,7 @@ export function Button({
     <button
       type={type}
       className={cn(
-        'inline-flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
+        'inline-flex items-center justify-center gap-2 transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/70 focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
         buttonVariants[variant],
         buttonSizes[size],
         className,
@@ -57,7 +61,7 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        'rounded-2xl border border-border-subtle bg-surface p-4 shadow-sm',
+        'rounded-2xl border border-border-subtle bg-surface p-4 shadow-sm dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_10px_28px_-14px_rgba(0,0,0,0.75)]',
         className,
       )}
       {...props}
@@ -104,10 +108,10 @@ export function Input({
     <input
       aria-invalid={error || undefined}
       className={cn(
-        'w-full min-h-11 rounded-xl border bg-surface dark:bg-bg px-3.5 py-2 text-sm text-fg placeholder:text-fg-muted/70 focus:outline-none transition',
+        'w-full min-h-11 rounded-xl border bg-input-bg px-3.5 py-2 text-sm text-fg placeholder:text-fg-muted/70 dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)] focus:outline-none focus:ring-2 transition',
         error
-          ? 'border-rose-500/80 ring-1 ring-rose-500/30 focus:border-rose-500 dark:focus:border-rose-400'
-          : 'border-border-subtle focus:border-brand',
+          ? 'border-rose-500/80 ring-1 ring-rose-500/30 focus:border-rose-500 focus:ring-rose-500/25 dark:focus:border-rose-400'
+          : 'border-border-subtle hover:border-fg-muted/50 focus:border-brand focus:ring-brand/25',
         className,
       )}
       {...props}
@@ -124,10 +128,10 @@ export function Select({
     <select
       aria-invalid={error || undefined}
       className={cn(
-        'w-full min-h-11 rounded-xl border bg-surface dark:bg-bg px-3.5 py-2 text-sm text-fg focus:outline-none transition',
+        'w-full min-h-11 rounded-xl border bg-input-bg px-3.5 py-2 text-sm text-fg dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)] focus:outline-none focus:ring-2 transition',
         error
-          ? 'border-rose-500/80 ring-1 ring-rose-500/30 focus:border-rose-500 dark:focus:border-rose-400'
-          : 'border-border-subtle focus:border-brand',
+          ? 'border-rose-500/80 ring-1 ring-rose-500/30 focus:border-rose-500 focus:ring-rose-500/25 dark:focus:border-rose-400'
+          : 'border-border-subtle hover:border-fg-muted/50 focus:border-brand focus:ring-brand/25',
         className,
       )}
       {...props}
@@ -144,10 +148,10 @@ export function Textarea({
     <textarea
       aria-invalid={error || undefined}
       className={cn(
-        'w-full rounded-xl border bg-surface dark:bg-bg px-3.5 py-2.5 text-sm text-fg placeholder:text-fg-muted/70 focus:outline-none transition',
+        'w-full rounded-xl border bg-input-bg px-3.5 py-2.5 text-sm text-fg placeholder:text-fg-muted/70 dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)] focus:outline-none focus:ring-2 transition',
         error
-          ? 'border-rose-500/80 ring-1 ring-rose-500/30 focus:border-rose-500 dark:focus:border-rose-400'
-          : 'border-border-subtle focus:border-brand',
+          ? 'border-rose-500/80 ring-1 ring-rose-500/30 focus:border-rose-500 focus:ring-rose-500/25 dark:focus:border-rose-400'
+          : 'border-border-subtle hover:border-fg-muted/50 focus:border-brand focus:ring-brand/25',
         className,
       )}
       {...props}

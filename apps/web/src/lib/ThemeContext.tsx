@@ -12,7 +12,7 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
 
 export const THEME_STORAGE_KEY = 'gg_v2_theme';
-export const DARK_THEME_COLOR = '#090d0b';
+export const DARK_THEME_COLOR = '#0c1012';
 export const LIGHT_THEME_COLOR = '#f3f5f4';
 
 export function readStoredTheme(
