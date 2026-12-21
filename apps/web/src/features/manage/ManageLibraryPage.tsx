@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calendar, Copy, Dna, Layers, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -34,10 +35,35 @@ type PhenoCreateMode = 'single' | 'batch';
 
 const SEED_PACK_PRESETS = [3, 5, 10, 12, 20] as const;
 
+function parseTabParam(raw: string | null): TabKey {
+  if (raw === 'phenotypes' || raw === 'runs' || raw === 'cultivars') {
+    return raw;
+  }
+  return 'cultivars';
+}
+
 export function ManageLibraryPage() {
   const { repository, mode } = useRepository();
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<TabKey>('cultivars');
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const tab = parseTabParam(searchParams.get('tab'));
+  const focusId = searchParams.get('focus') || '';
+
+  function setTab(nextTab: TabKey) {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', nextTab);
+    next.delete('focus');
+    setSearchParams(next, { replace: true });
+  }
+
+  useEffect(() => {
+    if (!focusId) return;
+    const el = document.getElementById(`library-item-${focusId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [focusId, tab]);
 
   const { data: cultivars = [] } = useQuery({
     queryKey: ['cultivars', mode],
@@ -424,7 +450,13 @@ export function ManageLibraryPage() {
           {cultivars.map((c) => {
             const phenoCount = phenotypes.filter((p) => p.cultivarId === c.id).length;
             return (
-              <Card key={c.id} className="flex flex-col justify-between gap-3">
+              <Card
+                key={c.id}
+                id={`library-item-${c.id}`}
+                className={`flex flex-col justify-between gap-3 ${
+                  focusId === c.id ? 'border-brand ring-2 ring-brand/40' : ''
+                }`}
+              >
                 <div className="space-y-1">
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -496,7 +528,13 @@ export function ManageLibraryPage() {
           {phenotypes.map((p) => {
             const cult = cultivars.find((c) => c.id === p.cultivarId);
             return (
-              <Card key={p.id} className="flex items-start justify-between gap-3">
+              <Card
+                key={p.id}
+                id={`library-item-${p.id}`}
+                className={`flex items-start justify-between gap-3 ${
+                  focusId === p.id ? 'border-brand ring-2 ring-brand/40' : ''
+                }`}
+              >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <span className="font-mono text-base font-bold text-fg">{p.code}</span>

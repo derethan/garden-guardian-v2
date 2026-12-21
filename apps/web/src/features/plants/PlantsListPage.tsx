@@ -1,7 +1,22 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Dna, Plus, QrCode, Search, Sprout, X } from 'lucide-react';
+import {
+  ChevronRight,
+  Crown,
+  Dna,
+  Flower2,
+  LayoutGrid,
+  List,
+  Plus,
+  QrCode,
+  Scissors,
+  Search,
+  Shield,
+  Sparkles,
+  Sprout,
+  X,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import {
   PLANT_ROLES,
@@ -17,6 +32,18 @@ import {
   type PlantStatus,
 } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
+import { cn } from '../../lib/cn';
+import {
+  PLANTS_VIEW_STORAGE_KEY,
+  PLANT_QUICK_CATEGORIES,
+  countPlantsByCategory,
+  isValidPlantCategory,
+  matchesPlantCategory,
+  readStoredPlantsView,
+  writeStoredPlantsView,
+  type PlantQuickCategory,
+  type PlantsViewMode,
+} from '../../lib/plantsViewPrefs';
 import { GrowRunSelect } from '../../components/ui/GrowRunSelect';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import {
@@ -84,8 +111,34 @@ export function PlantsListPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const zoneFilter = searchParams.get('zoneId') || '';
+  const rawCategory = searchParams.get('category');
+  const categoryFilter: PlantQuickCategory = isValidPlantCategory(rawCategory)
+    ? rawCategory
+    : 'all';
   const [statusFilter, setStatusFilter] = useState<PlantStatus | ''>('active');
   const [search, setSearch] = useState('');
+  const [viewMode, setViewMode] = useState<PlantsViewMode>(() => readStoredPlantsView());
+
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== PLANTS_VIEW_STORAGE_KEY) return;
+      setViewMode(readStoredPlantsView());
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
+  function handleChangeViewMode(next: PlantsViewMode) {
+    setViewMode(next);
+    writeStoredPlantsView(next);
+  }
+
+  function handleSelectCategory(nextCategory: PlantQuickCategory) {
+    const next = new URLSearchParams(searchParams);
+    if (nextCategory === 'all') next.delete('category');
+    else next.set('category', nextCategory);
+    setSearchParams(next, { replace: true });
+  }
 
   const { data: zones = [] } = useQuery({
     queryKey: ['zones', mode],
@@ -113,6 +166,26 @@ export function PlantsListPage() {
         search: search.trim() || undefined,
       }),
   });
+
+  const categoryCounts = useMemo(() => countPlantsByCategory(plants), [plants]);
+  const filteredPlants = useMemo(
+    () => plants.filter((plant) => matchesPlantCategory(plant, categoryFilter)),
+    [plants, categoryFilter],
+  );
+  const hasActiveFilters =
+    categoryFilter !== 'all' ||
+    Boolean(zoneFilter) ||
+    Boolean(search.trim()) ||
+    statusFilter !== 'active';
+
+  function handleResetFilters() {
+    setSearch('');
+    setStatusFilter('active');
+    const next = new URLSearchParams(searchParams);
+    next.delete('zoneId');
+    next.delete('category');
+    setSearchParams(next, { replace: true });
+  }
 
   // Create Plant Modal state
   const [createOpen, setCreateOpen] = useState(false);
@@ -379,13 +452,20 @@ export function PlantsListPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-fg">Plants</h1>
           <p className="text-xs text-fg-muted">
-            Seed plants, mothers, and multi-generation clones across your zones
+            Quick-filter mothers, production runs, pheno hunts, and clones across your zones
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Link to="/manage">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to="/manage?tab=cultivars">
             <Button size="sm" variant="secondary">
-              Genetics &amp; Runs
+              <Dna className="h-3.5 w-3.5 text-brand-text" />
+              Strains
+            </Button>
+          </Link>
+          <Link to="/manage?tab=phenotypes">
+            <Button size="sm" variant="secondary">
+              <Sparkles className="h-3.5 w-3.5 text-brand-text" />
+              Phenos
             </Button>
           </Link>
           <Button size="sm" onClick={() => setCreateOpen(true)}>
@@ -395,51 +475,272 @@ export function PlantsListPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-fg-muted" />
-          <Input
-            className="pl-9"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search plant, pheno, cultivar, tag..."
-          />
+      {/* 1-Tap Quick Category Tabs */}
+      <div
+        role="tablist"
+        aria-label="Filter plants by category"
+        className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible"
+      >
+        {PLANT_QUICK_CATEGORIES.map(({ key, label }) => {
+          const active = categoryFilter === key;
+          const count = categoryCounts[key];
+          const Icon =
+            key === 'all'
+              ? Sprout
+              : key === 'mothers'
+                ? Crown
+                : key === 'production'
+                  ? Flower2
+                  : key === 'hunt'
+                    ? Sparkles
+                    : key === 'clones'
+                      ? Scissors
+                      : Shield;
+          return (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => handleSelectCategory(active && key !== 'all' ? 'all' : key)}
+              className={cn(
+                'inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition cursor-pointer',
+                active
+                  ? 'border-brand-border bg-brand-subtle text-brand-text shadow-xs'
+                  : 'border-border-subtle bg-surface text-fg-muted hover:border-fg-muted/40 hover:text-fg',
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{label}</span>
+              <span
+                className={cn(
+                  'rounded-md px-1.5 py-0.25 text-[10px] font-semibold tabular-nums',
+                  active
+                    ? 'bg-brand/20 text-brand-text'
+                    : 'bg-surface-elevated text-fg-muted',
+                )}
+              >
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Search, Dropdown Filters & Persistent View Density Toggle */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="grid flex-1 grid-cols-1 gap-2 sm:grid-cols-[1.5fr_1fr_1fr]">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-fg-muted" />
+            <Input
+              className="pr-8 pl-9"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search plants, strains, tags..."
+            />
+            {search ? (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-0.5 text-fg-muted hover:text-fg cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
+          </div>
+
+          <Select
+            aria-label="Filter by zone"
+            value={zoneFilter}
+            onChange={(e) => {
+              const next = new URLSearchParams(searchParams);
+              if (e.target.value) next.set('zoneId', e.target.value);
+              else next.delete('zoneId');
+              setSearchParams(next);
+            }}
+          >
+            <option value="">All Zones</option>
+            {zones.map((z) => (
+              <option key={z.id} value={z.id}>
+                {z.name} ({z.activePlantCount})
+              </option>
+            ))}
+          </Select>
+
+          <Select
+            aria-label="Filter by status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as PlantStatus | '')}
+          >
+            <option value="active">Active Plants</option>
+            <option value="">All Statuses</option>
+            <option value="harvested">Harvested</option>
+            <option value="culled">Culled</option>
+            <option value="archived">Archived</option>
+          </Select>
         </div>
 
-        <Select
-          value={zoneFilter}
-          onChange={(e) => {
-            const next = new URLSearchParams(searchParams);
-            if (e.target.value) next.set('zoneId', e.target.value);
-            else next.delete('zoneId');
-            setSearchParams(next);
-          }}
+        <div
+          role="group"
+          aria-label="Plant list layout"
+          className="inline-flex shrink-0 self-end rounded-xl border border-border-subtle bg-input-bg p-1 sm:self-auto dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]"
         >
-          <option value="">All Zones</option>
-          {zones.map((z) => (
-            <option key={z.id} value={z.id}>
-              {z.name} ({z.activePlantCount})
-            </option>
-          ))}
-        </Select>
-
-        <Select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as PlantStatus | '')}
-        >
-          <option value="active">Active Plants</option>
-          <option value="">All Statuses</option>
-          <option value="harvested">Harvested</option>
-          <option value="culled">Culled</option>
-          <option value="archived">Archived</option>
-        </Select>
+          <button
+            type="button"
+            aria-pressed={viewMode === 'cards'}
+            aria-label="Card view"
+            title="Card view"
+            onClick={() => handleChangeViewMode('cards')}
+            className={cn(
+              'inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition cursor-pointer',
+              viewMode === 'cards'
+                ? 'bg-brand text-brand-fg shadow-xs'
+                : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
+            )}
+          >
+            <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="sm:hidden lg:inline">Cards</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={viewMode === 'compact'}
+            aria-label="Condensed 1-line view"
+            title="Condensed 1-line view"
+            onClick={() => handleChangeViewMode('compact')}
+            className={cn(
+              'inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition cursor-pointer',
+              viewMode === 'compact'
+                ? 'bg-brand text-brand-fg shadow-xs'
+                : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
+            )}
+          >
+            <List className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="sm:hidden lg:inline">Compact</span>
+          </button>
+        </div>
       </div>
+
+      {/* Results count & quick filter reset */}
+      {!isLoading ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-fg-muted">
+          <span>
+            Showing <strong className="font-semibold text-fg">{filteredPlants.length}</strong>
+            {categoryFilter !== 'all' ? ` of ${plants.length}` : ''}{' '}
+            {statusFilter || 'total'} {filteredPlants.length === 1 ? 'plant' : 'plants'}
+          </span>
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="inline-flex items-center gap-1 font-medium text-brand-text hover:underline cursor-pointer"
+            >
+              <X className="h-3 w-3" />
+              Reset filters
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {isLoading ? (
         <Card className="h-32 animate-pulse" />
+      ) : filteredPlants.length === 0 ? (
+        <Card className="py-10 text-center text-sm text-fg-muted">
+          <Sprout className="mx-auto mb-2 h-6 w-6 text-brand/60" />
+          <p>No plants match your current filter.</p>
+          {hasActiveFilters ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="mt-3"
+              onClick={handleResetFilters}
+            >
+              Reset filters
+            </Button>
+          ) : null}
+        </Card>
+      ) : viewMode === 'compact' ? (
+        /* 1-Line Condensed View */
+        <Card className="divide-y divide-border-subtle overflow-hidden p-0">
+          {filteredPlants.map((plant) => {
+            const flowerDays = plant.stage === 'flower' ? computeFloweringDays(plant) : null;
+            return (
+              <div
+                key={plant.id}
+                className="flex items-center justify-between gap-2.5 px-3.5 py-2.5 transition hover:bg-surface-elevated/60"
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <Badge tone={stageTone(plant.stage)} className="shrink-0 px-2 py-0.5 text-[11px]">
+                    {plant.stage}
+                    {flowerDays !== null ? ` D${flowerDays}` : ''}
+                  </Badge>
+                  <Link
+                    to={`/plants/${plant.id}`}
+                    className="truncate text-sm font-semibold text-fg hover:text-brand-text"
+                  >
+                    {plant.displayName}
+                  </Link>
+                  <span className="hidden min-w-0 items-center gap-1.5 truncate text-xs text-fg-muted sm:inline-flex">
+                    <span aria-hidden="true">·</span>
+                    <Link
+                      to={`/manage?tab=cultivars&focus=${encodeURIComponent(plant.cultivarId)}`}
+                      className="truncate hover:text-brand-text hover:underline"
+                      title={`View strain: ${plant.cultivarName}`}
+                    >
+                      {plant.cultivarName}
+                    </Link>
+                    <span aria-hidden="true">·</span>
+                    <Link
+                      to={`/manage?tab=phenotypes&focus=${encodeURIComponent(plant.phenotypeId)}`}
+                      className="shrink-0 font-mono hover:text-brand-text hover:underline"
+                      title={`View phenotype: ${plant.phenotypeCode}`}
+                    >
+                      {plant.phenotypeCode}
+                    </Link>
+                    <span aria-hidden="true">·</span>
+                    <span className="truncate">{plant.zoneName}</span>
+                  </span>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Badge
+                    title={`Role: ${plant.role}`}
+                    className="hidden px-2 py-0.5 text-[11px] md:inline-flex"
+                  >
+                    {plant.role}
+                  </Badge>
+                  <Badge
+                    title={`Phenotype verdict: ${plant.phenotypeVerdict}`}
+                    tone={verdictTone(plant.phenotypeVerdict)}
+                    className="hidden px-2 py-0.5 text-[11px] lg:inline-flex"
+                  >
+                    {plant.phenotypeVerdict}
+                  </Badge>
+                  {plant.activeTagCode ? (
+                    <Link
+                      to={`/t/${encodeURIComponent(plant.activeTagCode)}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-brand-border bg-brand-subtle px-2 py-0.5 font-mono text-[11px] font-semibold text-brand-text hover:bg-brand/20"
+                    >
+                      <QrCode className="h-3 w-3" />
+                      {plant.activeTagCode}
+                    </Link>
+                  ) : null}
+                  <Link
+                    to={`/plants/${plant.id}`}
+                    aria-label={`Open ${plant.displayName}`}
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted hover:bg-surface-elevated hover:text-brand-text"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              </div>
+            );
+          })}
+        </Card>
       ) : (
+        /* Card Grid View */
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {plants.map((plant) => {
+          {filteredPlants.map((plant) => {
             const flowerDays = plant.stage === 'flower' ? computeFloweringDays(plant) : null;
             return (
               <Card key={plant.id} className="flex flex-col justify-between gap-3">
@@ -473,9 +774,34 @@ export function PlantsListPage() {
                     {plant.displayName}
                   </Link>
                   <p className="text-xs text-fg-muted">
-                    {plant.cultivarName} · <span className="font-mono">{plant.phenotypeCode}</span>{' '}
+                    <Link
+                      to={`/manage?tab=cultivars&focus=${encodeURIComponent(plant.cultivarId)}`}
+                      className="hover:text-brand-text hover:underline"
+                      title={`View strain: ${plant.cultivarName}`}
+                    >
+                      {plant.cultivarName}
+                    </Link>{' '}
+                    ·{' '}
+                    <Link
+                      to={`/manage?tab=phenotypes&focus=${encodeURIComponent(plant.phenotypeId)}`}
+                      className="font-mono hover:text-brand-text hover:underline"
+                      title={`View phenotype: ${plant.phenotypeCode}`}
+                    >
+                      {plant.phenotypeCode}
+                    </Link>{' '}
                     · {plant.zoneName}
-                    {plant.runName ? ` · ${plant.runName}` : ''}
+                    {plant.runName ? (
+                      <>
+                        {' '}
+                        ·{' '}
+                        <Link
+                          to="/manage?tab=runs"
+                          className="hover:text-brand-text hover:underline"
+                        >
+                          {plant.runName}
+                        </Link>
+                      </>
+                    ) : null}
                   </p>
                 </div>
 
@@ -493,12 +819,6 @@ export function PlantsListPage() {
               </Card>
             );
           })}
-          {plants.length === 0 ? (
-            <Card className="col-span-full py-10 text-center text-sm text-fg-muted">
-              <Sprout className="mx-auto mb-2 h-6 w-6 text-brand/60" />
-              No plants match your current filter.
-            </Card>
-          ) : null}
         </div>
       )}
 
