@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dna, Plus, QrCode, Search, Sprout } from 'lucide-react';
@@ -8,6 +8,9 @@ import {
   PLANT_SEXES,
   PLANT_STAGES,
   computeFloweringDays,
+  formatPhenoCode,
+  suggestNextPhenoNumber,
+  suggestPhenoPrefix,
   type PlantRole,
   type PlantSex,
   type PlantStage,
@@ -28,10 +31,11 @@ import {
   verdictTone,
 } from '../../components/ui/primitives';
 
-type GeneticsMode = 'existing' | 'new';
+const NEW_OPTION = '__new__';
 
 interface PlantFormErrors {
   displayName?: string;
+  cultivarId?: string;
   phenotypeId?: string;
   newCultivarName?: string;
   newPhenoCode?: string;
@@ -112,8 +116,8 @@ export function PlantsListPage() {
 
   // Create Plant Modal state
   const [createOpen, setCreateOpen] = useState(false);
-  const [geneticsMode, setGeneticsMode] = useState<GeneticsMode>('existing');
   const [displayName, setDisplayName] = useState('');
+  const [selectedCultivarId, setSelectedCultivarId] = useState('');
   const [phenotypeId, setPhenotypeId] = useState('');
   const [newCultivarName, setNewCultivarName] = useState('');
   const [newPhenoCode, setNewPhenoCode] = useState('');
@@ -126,27 +130,109 @@ export function PlantsListPage() {
   const [sex, setSex] = useState<PlantSex>('unknown');
   const [errors, setErrors] = useState<PlantFormErrors>({});
 
-  // Default to "new" genetics mode automatically if no phenotypes exist yet
+  const isNewCultivar = selectedCultivarId === NEW_OPTION || cultivars.length === 0;
+  const isNewPhenotype = isNewCultivar || phenotypeId === NEW_OPTION;
+
+  const selectedCultivar = useMemo(
+    () => (isNewCultivar ? null : cultivars.find((c) => c.id === selectedCultivarId) ?? null),
+    [cultivars, isNewCultivar, selectedCultivarId],
+  );
+
+  const cultivarPhenotypes = useMemo(
+    () => (selectedCultivar ? phenotypes.filter((p) => p.cultivarId === selectedCultivar.id) : []),
+    [phenotypes, selectedCultivar],
+  );
+
+  function suggestCodeForExistingCultivar(cultivarId: string): string {
+    const cult = cultivars.find((c) => c.id === cultivarId);
+    const existingCodes = phenotypes.filter((p) => p.cultivarId === cultivarId).map((p) => p.code);
+    const prefix = suggestPhenoPrefix(cult?.name ?? '', existingCodes);
+    const nextNum = suggestNextPhenoNumber(prefix, existingCodes);
+    return formatPhenoCode(prefix, nextNum, 2);
+  }
+
+  // Initialize modal defaults when opening
   useEffect(() => {
     if (createOpen) {
       setErrors({});
       setCultivarTouched(false);
       setPhenoCodeTouched(false);
-      setGeneticsMode(phenotypes.length > 0 ? 'existing' : 'new');
-      if (phenotypes.length > 0 && !phenotypeId) {
-        setPhenotypeId(phenotypes[0]!.id);
+      if (cultivars.length > 0) {
+        const defaultCultivarId =
+          selectedCultivarId &&
+          selectedCultivarId !== NEW_OPTION &&
+          cultivars.some((c) => c.id === selectedCultivarId)
+            ? selectedCultivarId
+            : cultivars[0]!.id;
+        setSelectedCultivarId(defaultCultivarId);
+        const phenosForCultivar = phenotypes.filter((p) => p.cultivarId === defaultCultivarId);
+        if (phenosForCultivar.length > 0) {
+          setPhenotypeId(phenosForCultivar[0]!.id);
+          setNewPhenoCode('');
+        } else {
+          setPhenotypeId(NEW_OPTION);
+          setNewPhenoCode(suggestCodeForExistingCultivar(defaultCultivarId));
+        }
+      } else {
+        setSelectedCultivarId(NEW_OPTION);
+        setPhenotypeId(NEW_OPTION);
       }
       if (zones.length > 0 && !zoneId) {
         setZoneId(zoneFilter || zones[0]!.id);
       }
     }
-  }, [createOpen, phenotypes.length, zones.length]);
+  }, [createOpen, cultivars.length, phenotypes.length, zones.length]);
+
+  function handleSelectCultivar(nextCultivarId: string) {
+    setSelectedCultivarId(nextCultivarId);
+    clearError('cultivarId');
+    clearError('phenotypeId');
+    clearError('newCultivarName');
+    clearError('newPhenoCode');
+
+    if (nextCultivarId === NEW_OPTION) {
+      setPhenotypeId(NEW_OPTION);
+      const effectiveCultivar =
+        !cultivarTouched && !newCultivarName.trim()
+          ? deriveCultivarFromPlantName(displayName)
+          : newCultivarName;
+      if (!cultivarTouched && !newCultivarName.trim() && effectiveCultivar) {
+        setNewCultivarName(effectiveCultivar);
+      }
+      if (!phenoCodeTouched) {
+        setNewPhenoCode(
+          effectiveCultivar ? derivePhenoCodeFromCultivar(effectiveCultivar, displayName) : '',
+        );
+      }
+      return;
+    }
+
+    const matchingPhenos = phenotypes.filter((p) => p.cultivarId === nextCultivarId);
+    if (matchingPhenos.length > 0) {
+      setPhenotypeId(matchingPhenos[0]!.id);
+      setPhenoCodeTouched(false);
+    } else {
+      setPhenotypeId(NEW_OPTION);
+      setPhenoCodeTouched(false);
+      setNewPhenoCode(suggestCodeForExistingCultivar(nextCultivarId));
+    }
+  }
+
+  function handleSelectPhenotype(nextPhenoId: string) {
+    setPhenotypeId(nextPhenoId);
+    clearError('phenotypeId');
+    clearError('newPhenoCode');
+    if (nextPhenoId === NEW_OPTION && !isNewCultivar && selectedCultivarId) {
+      setPhenoCodeTouched(false);
+      setNewPhenoCode(suggestCodeForExistingCultivar(selectedCultivarId));
+    }
+  }
 
   function handleDisplayNameChange(nextName: string) {
     setDisplayName(nextName);
     clearError('displayName');
 
-    if (geneticsMode === 'new') {
+    if (isNewCultivar) {
       const effectiveCultivar = cultivarTouched
         ? newCultivarName
         : deriveCultivarFromPlantName(nextName);
@@ -187,7 +273,7 @@ export function PlantsListPage() {
     mutationFn: async () => {
       let targetPhenoId = phenotypeId;
 
-      if (geneticsMode === 'new') {
+      if (isNewCultivar) {
         const trimmedCultivar = newCultivarName.trim();
         const existingCultivar = cultivars.find(
           (c) => c.name.toLowerCase() === trimmedCultivar.toLowerCase(),
@@ -196,6 +282,13 @@ export function PlantsListPage() {
           existingCultivar ?? (await repository.createCultivar({ name: trimmedCultivar }));
         const ph = await repository.createPhenotype({
           cultivarId: cult.id,
+          code: newPhenoCode.trim(),
+          verdict: 'evaluating',
+        });
+        targetPhenoId = ph.id;
+      } else if (isNewPhenotype) {
+        const ph = await repository.createPhenotype({
+          cultivarId: selectedCultivarId,
           code: newPhenoCode.trim(),
           verdict: 'evaluating',
         });
@@ -244,16 +337,28 @@ export function PlantsListPage() {
       nextErrors.zoneId = 'Select a grow zone (create one on the Zones page first if needed).';
     }
 
-    if (geneticsMode === 'existing') {
-      if (!phenotypeId) {
-        nextErrors.phenotypeId = 'Select an existing phenotype or switch to "New Strain / Pheno".';
-      }
-    } else {
+    if (isNewCultivar) {
       if (!newCultivarName.trim()) {
-        nextErrors.newCultivarName = 'Enter a strain / cultivar name (e.g. Blue Dream).';
+        nextErrors.newCultivarName = 'Enter a strain / cultivar name (e.g. White Widow x Big Bud).';
       }
       if (!newPhenoCode.trim()) {
-        nextErrors.newPhenoCode = 'Enter a short phenotype code (e.g. BD-01).';
+        nextErrors.newPhenoCode = 'Enter a short phenotype code (e.g. WWB-01).';
+      }
+    } else {
+      if (!selectedCultivarId) {
+        nextErrors.cultivarId = 'Select a cultivar or choose "+ New Cultivar".';
+      }
+      if (isNewPhenotype) {
+        const trimmedCode = newPhenoCode.trim();
+        if (!trimmedCode) {
+          nextErrors.newPhenoCode = 'Enter a short phenotype code (e.g. WWB-05).';
+        } else if (
+          cultivarPhenotypes.some((p) => p.code.toLowerCase() === trimmedCode.toLowerCase())
+        ) {
+          nextErrors.newPhenoCode = `"${trimmedCode}" already exists for ${selectedCultivar?.name ?? 'this cultivar'}. Select it above or enter a different code.`;
+        }
+      } else if (!phenotypeId) {
+        nextErrors.phenotypeId = 'Select a phenotype or choose "+ New Phenotype".';
       }
     }
 
@@ -454,136 +559,119 @@ export function PlantsListPage() {
 
           {/* Section 2: Genetics */}
           <div className="space-y-3 rounded-2xl border border-border-subtle bg-bg/60 p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-fg">
-                <Dna className="h-4 w-4 text-brand-text" />
-                <span>
-                  Genetics (Strain &amp; Phenotype) <span className="text-rose-600 dark:text-rose-400">*</span>
-                </span>
-              </div>
-              <div className="inline-flex rounded-lg border border-border-subtle bg-surface p-0.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGeneticsMode('existing');
-                    clearError('newCultivarName');
-                    clearError('newPhenoCode');
-                  }}
-                  className={`rounded-md px-2.5 py-1 font-medium transition cursor-pointer ${
-                    geneticsMode === 'existing'
-                      ? 'bg-brand text-brand-fg'
-                      : 'text-fg-muted hover:text-fg'
-                  }`}
-                >
-                  Existing ({phenotypes.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGeneticsMode('new');
-                    clearError('phenotypeId');
-                    const effectiveCultivar =
-                      !cultivarTouched && !newCultivarName.trim()
-                        ? deriveCultivarFromPlantName(displayName)
-                        : newCultivarName;
-                    if (!cultivarTouched && !newCultivarName.trim() && effectiveCultivar) {
-                      setNewCultivarName(effectiveCultivar);
-                    }
-                    if (!phenoCodeTouched && !newPhenoCode.trim() && effectiveCultivar) {
-                      setNewPhenoCode(derivePhenoCodeFromCultivar(effectiveCultivar, displayName));
-                    }
-                  }}
-                  className={`rounded-md px-2.5 py-1 font-medium transition cursor-pointer ${
-                    geneticsMode === 'new'
-                      ? 'bg-brand text-brand-fg'
-                      : 'text-fg-muted hover:text-fg'
-                  }`}
-                >
-                  New Strain / Pheno
-                </button>
-              </div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-fg">
+              <Dna className="h-4 w-4 text-brand-text" />
+              <span>
+                Genetics (Cultivar &amp; Phenotype){' '}
+                <span className="text-rose-600 dark:text-rose-400">*</span>
+              </span>
             </div>
 
-            {geneticsMode === 'existing' ? (
-              phenotypes.length === 0 ? (
-                <FormAlert
-                  tone="info"
-                  message='You have not saved any phenotypes yet. Switch to "New Strain / Pheno" to register your first strain and phenotype code.'
-                />
-              ) : (
-                <FormField
-                  label="Select Existing Phenotype"
-                  required
-                  error={errors.phenotypeId}
-                  helperText="Clones and backup plants of the same seed should share one phenotype."
+            {/* Step 1: Cultivar */}
+            {cultivars.length > 0 ? (
+              <FormField
+                label="Cultivar / Strain"
+                htmlFor="plant-cultivar"
+                required
+                error={errors.cultivarId}
+              >
+                <Select
+                  id="plant-cultivar"
+                  name="cultivarId"
+                  error={Boolean(errors.cultivarId)}
+                  value={selectedCultivarId}
+                  onChange={(e) => handleSelectCultivar(e.target.value)}
                 >
-                  <Select
-                    error={Boolean(errors.phenotypeId)}
-                    value={phenotypeId}
-                    onChange={(e) => {
-                      setPhenotypeId(e.target.value);
-                      clearError('phenotypeId');
-                    }}
-                  >
-                    <option value="">Choose a phenotype…</option>
-                    {phenotypes.map((ph) => {
-                      const cult = cultivars.find((c) => c.id === ph.cultivarId);
-                      return (
-                        <option key={ph.id} value={ph.id}>
-                          {cult?.name ?? 'Cultivar'} — {ph.code}
-                        </option>
-                      );
-                    })}
-                  </Select>
-                </FormField>
-              )
-            ) : (
-              <div className="space-y-3">
-                <p className="text-[11px] text-fg-muted">
-                  Auto-filled from your Plant Display Name while untouched — edit either field
-                  anytime to customize.
-                </p>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <FormField
-                    label="Strain / Cultivar Name"
-                    required
-                    error={errors.newCultivarName}
-                    helperText="Reuses an existing strain if the name matches."
-                  >
-                    <Input
-                      list="existing-cultivars-list"
-                      error={Boolean(errors.newCultivarName)}
-                      value={newCultivarName}
-                      onChange={(e) => handleCultivarNameChange(e.target.value)}
-                      placeholder="e.g., Blue Dream"
-                    />
-                    <datalist id="existing-cultivars-list">
-                      {cultivars.map((c) => (
-                        <option key={c.id} value={c.name} />
-                      ))}
-                    </datalist>
-                  </FormField>
+                  {cultivars.map((c) => {
+                    const count = phenotypes.filter((p) => p.cultivarId === c.id).length;
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({count} {count === 1 ? 'pheno' : 'phenos'})
+                      </option>
+                    );
+                  })}
+                  <option value={NEW_OPTION}>+ Create new cultivar…</option>
+                </Select>
+              </FormField>
+            ) : null}
 
-                  <FormField
-                    label="Phenotype Code"
-                    required
-                    error={errors.newPhenoCode}
-                    helperText="Short unique label (e.g. BD-01, M1)."
-                  >
-                    <Input
-                      error={Boolean(errors.newPhenoCode)}
-                      value={newPhenoCode}
-                      onChange={(e) => {
-                        setNewPhenoCode(e.target.value);
-                        setPhenoCodeTouched(e.target.value.trim().length > 0);
-                        clearError('newPhenoCode');
-                      }}
-                      placeholder="e.g., BD-01"
-                    />
-                  </FormField>
-                </div>
-              </div>
-            )}
+            {isNewCultivar ? (
+              <FormField
+                label={cultivars.length > 0 ? 'New Cultivar / Strain Name' : 'Cultivar / Strain Name'}
+                htmlFor="plant-new-cultivar"
+                required
+                error={errors.newCultivarName}
+                helperText="Auto-filled from Display Name while untouched. Reuses an existing cultivar if the name matches."
+              >
+                <Input
+                  id="plant-new-cultivar"
+                  name="newCultivarName"
+                  required
+                  error={Boolean(errors.newCultivarName)}
+                  value={newCultivarName}
+                  onChange={(e) => handleCultivarNameChange(e.target.value)}
+                  placeholder="e.g., White Widow x Big Bud"
+                />
+              </FormField>
+            ) : null}
+
+            {/* Step 2: Phenotype (scoped to selected cultivar) */}
+            {!isNewCultivar ? (
+              <FormField
+                label={`Phenotype${selectedCultivar ? ` for ${selectedCultivar.name}` : ''}`}
+                htmlFor="plant-phenotype"
+                required
+                error={errors.phenotypeId}
+                helperText={
+                  cultivarPhenotypes.length === 0
+                    ? 'No phenotypes yet for this cultivar — enter the first phenotype code below.'
+                    : 'Each seed from a pack should get its own phenotype; clones share their mother’s phenotype.'
+                }
+              >
+                <Select
+                  id="plant-phenotype"
+                  name="phenotypeId"
+                  error={Boolean(errors.phenotypeId)}
+                  value={phenotypeId}
+                  onChange={(e) => handleSelectPhenotype(e.target.value)}
+                >
+                  {cultivarPhenotypes.map((ph) => (
+                    <option key={ph.id} value={ph.id}>
+                      {ph.code} ({ph.verdict})
+                    </option>
+                  ))}
+                  <option value={NEW_OPTION}>
+                    + New phenotype for {selectedCultivar?.name ?? 'this cultivar'}…
+                  </option>
+                </Select>
+              </FormField>
+            ) : null}
+
+            {isNewPhenotype ? (
+              <FormField
+                label={isNewCultivar ? 'Initial Phenotype Code' : 'New Phenotype Code'}
+                htmlFor="plant-new-pheno-code"
+                required
+                error={errors.newPhenoCode}
+                helperText="Short unique label for this seed/phenotype (e.g. WWB-01)."
+              >
+                <Input
+                  id="plant-new-pheno-code"
+                  name="newPhenoCode"
+                  required
+                  autoCorrect="off"
+                  spellCheck={false}
+                  error={Boolean(errors.newPhenoCode)}
+                  value={newPhenoCode}
+                  onChange={(e) => {
+                    setNewPhenoCode(e.target.value);
+                    setPhenoCodeTouched(e.target.value.trim().length > 0);
+                    clearError('newPhenoCode');
+                  }}
+                  placeholder="e.g., WWB-01"
+                />
+              </FormField>
+            ) : null}
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
