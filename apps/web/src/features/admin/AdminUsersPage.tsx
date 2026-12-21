@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Pencil, Plus, Shield, Trash2, Users } from 'lucide-react';
+import { Home, KeyRound, Pencil, Plus, Shield, Trash2, User, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   USER_ROLES,
   type AdminUserSummary,
+  type HouseholdSummary,
   type UserRole,
 } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
@@ -20,9 +22,24 @@ import {
   Select,
 } from '../../components/ui/primitives';
 
+type AdminTab = 'users' | 'households';
+
 export function AdminUsersPage() {
-  const { repository, user: currentUser, mode } = useRepository();
+  const { repository, user: currentUser, mode, refreshSession } = useRepository();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const activeTab: AdminTab =
+    searchParams.get('tab') === 'households' ? 'households' : 'users';
+  const focusHouseholdId = searchParams.get('focus') || '';
+
+  function setActiveTab(nextTab: AdminTab, focusId?: string) {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', nextTab);
+    if (focusId) next.set('focus', focusId);
+    else next.delete('focus');
+    setSearchParams(next, { replace: true });
+  }
 
   const { data: users = [], isLoading } = useQuery({
     queryKey: ['adminUsers', mode],
@@ -56,6 +73,18 @@ export function AdminUsersPage() {
   const [resetTarget, setResetTarget] = useState<AdminUserSummary | null>(null);
   const [resetPassword, setResetPassword] = useState('');
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+
+  // Household Create / Rename modals
+  const [createHouseholdOpen, setCreateHouseholdOpen] = useState(false);
+  const [newHouseholdName, setNewHouseholdName] = useState('');
+  const [newHouseholdOwnerId, setNewHouseholdOwnerId] = useState('');
+  const [editingHousehold, setEditingHousehold] = useState<HouseholdSummary | null>(null);
+  const [editHouseholdName, setEditHouseholdName] = useState('');
+
+  const eligibleHouseholdOwners = useMemo(() => {
+    const existingOwnerIds = new Set(households.map((h) => h.ownerUserId));
+    return users.filter((u) => !existingOwnerIds.has(u.id));
+  }, [households, users]);
 
   const createMutation = useMutation({
     mutationFn: () =>
@@ -124,6 +153,57 @@ export function AdminUsersPage() {
     onError: (err) => toast.error(err instanceof Error ? err.message : 'Delete failed'),
   });
 
+  const createHouseholdMutation = useMutation({
+    mutationFn: () =>
+      repository.adminCreateHousehold({
+        name: newHouseholdName.trim(),
+        ownerUserId: newHouseholdOwnerId || eligibleHouseholdOwners[0]?.id || '',
+      }),
+    onSuccess: async () => {
+      setCreateHouseholdOpen(false);
+      setNewHouseholdName('');
+      setNewHouseholdOwnerId('');
+      setFormErrors({});
+      queryClient.invalidateQueries({ queryKey: ['adminHouseholds'] });
+      queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
+      await refreshSession();
+      toast.success('Household grow scope created');
+    },
+    onError: (err) =>
+      toast.error(err instanceof Error ? err.message : 'Failed to create household'),
+  });
+
+  const updateHouseholdMutation = useMutation({
+    mutationFn: () => {
+      if (!editingHousehold) throw new Error('No household selected');
+      return repository.adminUpdateHousehold(editingHousehold.id, {
+        name: editHouseholdName.trim(),
+      });
+    },
+    onSuccess: async () => {
+      setEditingHousehold(null);
+      setEditHouseholdName('');
+      setFormErrors({});
+      queryClient.invalidateQueries({ queryKey: ['adminHouseholds'] });
+      queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
+      await refreshSession();
+      toast.success('Household renamed');
+    },
+    onError: (err) =>
+      toast.error(err instanceof Error ? err.message : 'Failed to update household'),
+  });
+
+  const deleteHouseholdMutation = useMutation({
+    mutationFn: (id: string) => repository.adminDeleteHousehold(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['adminHouseholds'] });
+      queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
+      toast.success('Household deleted');
+    },
+    onError: (err) =>
+      toast.error(err instanceof Error ? err.message : 'Failed to delete household'),
+  });
+
   if (currentUser?.role !== 'admin') {
     return (
       <Card className="py-10 text-center text-sm text-rose-700 dark:text-rose-300">
@@ -148,19 +228,57 @@ export function AdminUsersPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-fg">User &amp; Household Admin</h1>
           <p className="text-xs text-fg-muted">
-            Create users, assign shared household grows or isolated personal grows, manage roles,
-            and reset passwords
+            Create users, manage shared household grow scopes, assign roles, and reset passwords
           </p>
         </div>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" />
-          Add User
+        {activeTab === 'users' ? (
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" />
+            Add User
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            onClick={() => {
+              setNewHouseholdName('');
+              setNewHouseholdOwnerId(eligibleHouseholdOwners[0]?.id ?? '');
+              setFormErrors({});
+              setCreateHouseholdOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            Add Household
+          </Button>
+        )}
+      </div>
+
+      {/* Users | Households Tabs */}
+      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Admin sections">
+        <Button
+          size="sm"
+          role="tab"
+          aria-selected={activeTab === 'users'}
+          variant={activeTab === 'users' ? 'primary' : 'secondary'}
+          onClick={() => setActiveTab('users')}
+        >
+          <User className="h-4 w-4" />
+          Users ({users.length})
+        </Button>
+        <Button
+          size="sm"
+          role="tab"
+          aria-selected={activeTab === 'households'}
+          variant={activeTab === 'households' ? 'primary' : 'secondary'}
+          onClick={() => setActiveTab('households')}
+        >
+          <Home className="h-4 w-4" />
+          Households ({households.length})
         </Button>
       </div>
 
       {isLoading ? (
         <Card className="h-40 animate-pulse" />
-      ) : (
+      ) : activeTab === 'users' ? (
         <div className="space-y-2.5">
           {users.map((u) => {
             const isSelf = u.id === currentUser.id;
@@ -177,11 +295,18 @@ export function AdminUsersPage() {
                     <Badge tone={u.isActive ? 'emerald' : 'rose'}>
                       {u.isActive ? 'Active' : 'Disabled'}
                     </Badge>
-                    {u.householdName ? (
-                      <Badge tone="neutral">
-                        <Users className="h-3 w-3" />
-                        {u.householdName}
-                      </Badge>
+                    {u.householdName && u.householdId ? (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('households', u.householdId ?? undefined)}
+                        title="Manage this household grow scope"
+                        className="cursor-pointer"
+                      >
+                        <Badge tone="neutral" className="hover:border-brand-border hover:text-brand-text transition">
+                          <Users className="h-3 w-3" />
+                          {u.householdName}
+                        </Badge>
+                      </button>
                     ) : null}
                   </div>
                   <div className="text-xs text-fg-muted">
@@ -229,6 +354,90 @@ export function AdminUsersPage() {
               </Card>
             );
           })}
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {households.map((h) => {
+            const owner = users.find((u) => u.id === h.ownerUserId);
+            const members = users.filter((u) => u.householdId === h.id);
+            const canDelete = h.memberCount === 0;
+            return (
+              <Card
+                key={h.id}
+                className={`flex flex-wrap items-start justify-between gap-3 ${
+                  focusHouseholdId === h.id ? 'border-brand ring-2 ring-brand/40' : ''
+                }`}
+              >
+                <div className="min-w-0 space-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Home className="h-4 w-4 text-brand-text" />
+                    <span className="font-semibold text-fg">{h.name}</span>
+                    <Badge tone={h.memberCount > 0 ? 'emerald' : 'neutral'}>
+                      <Users className="h-3 w-3" />
+                      {h.memberCount} {h.memberCount === 1 ? 'member' : 'members'}
+                    </Badge>
+                  </div>
+                  <div className="text-xs text-fg-muted">
+                    Data owner: <span className="font-medium text-fg">{owner?.displayName ?? 'Unknown'}</span>
+                    {owner?.email ? ` (${owner.email})` : ''}
+                  </div>
+                  {members.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {members.map((m) => (
+                        <Badge key={m.id} tone="neutral">
+                          {m.displayName}
+                          {m.id === h.ownerUserId ? ' · Owner' : ''}
+                        </Badge>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-xs text-fg-muted italic">
+                      No members currently assigned to this household scope.
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setEditingHousehold(h);
+                      setEditHouseholdName(h.name);
+                      setFormErrors({});
+                    }}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Rename
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-9 w-9 text-rose-700 dark:text-rose-300"
+                    disabled={!canDelete || deleteHouseholdMutation.isPending}
+                    aria-label={`Delete household ${h.name}`}
+                    title={
+                      canDelete
+                        ? `Delete household ${h.name}`
+                        : 'Reassign or remove all members before deleting this household'
+                    }
+                    onClick={() => {
+                      if (window.confirm(`Delete empty household "${h.name}"?`)) {
+                        deleteHouseholdMutation.mutate(h.id);
+                      }
+                    }}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+              </Card>
+            );
+          })}
+          {households.length === 0 ? (
+            <Card className="py-10 text-center text-sm text-fg-muted">
+              No household grow scopes found.
+            </Card>
+          ) : null}
         </div>
       )}
 
@@ -450,6 +659,135 @@ export function AdminUsersPage() {
           </FormField>
           <Button type="submit" className="w-full" disabled={resetMutation.isPending}>
             Reset Password
+          </Button>
+        </form>
+      </ModalDialog>
+
+      {/* Create Household Modal */}
+      <ModalDialog
+        open={createHouseholdOpen}
+        onClose={() => {
+          setCreateHouseholdOpen(false);
+          setFormErrors({});
+        }}
+        title="Add Household Grow Scope"
+        subtitle="Create a shared grow workspace owned by an existing user"
+        variant="center"
+      >
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            const next: Record<string, string> = {};
+            if (!newHouseholdName.trim()) next.newHouseholdName = 'Enter a household name.';
+            if (!(newHouseholdOwnerId || eligibleHouseholdOwners[0]?.id)) {
+              next.newHouseholdOwnerId = 'Select an owner user.';
+            }
+            if (Object.keys(next).length > 0) {
+              setFormErrors(next);
+              return;
+            }
+            setFormErrors({});
+            createHouseholdMutation.mutate();
+          }}
+          className="space-y-3"
+        >
+          {eligibleHouseholdOwners.length === 0 ? (
+            <FormAlert
+              tone="info"
+              title="All users already own a household"
+              message="Each user can own one grow scope. To create another isolated household, add a new user on the Users tab with 'Personal Isolated Grow (New)'."
+            />
+          ) : null}
+          <FormField
+            label="Household Name"
+            required
+            error={formErrors.newHouseholdName}
+            helperText="Shown on member profiles and in the Household Grow Scope selector."
+          >
+            <Input
+              error={Boolean(formErrors.newHouseholdName)}
+              value={newHouseholdName}
+              onChange={(e) => {
+                setNewHouseholdName(e.target.value);
+                setFormErrors((p) => ({ ...p, newHouseholdName: '' }));
+              }}
+              placeholder="e.g., Basement Tent Collective"
+            />
+          </FormField>
+          <FormField
+            label="Owner User"
+            required
+            error={formErrors.newHouseholdOwnerId}
+            helperText="This user becomes the data owner and will be moved into the new household."
+          >
+            <Select
+              error={Boolean(formErrors.newHouseholdOwnerId)}
+              disabled={eligibleHouseholdOwners.length === 0}
+              value={newHouseholdOwnerId || eligibleHouseholdOwners[0]?.id || ''}
+              onChange={(e) => {
+                setNewHouseholdOwnerId(e.target.value);
+                setFormErrors((p) => ({ ...p, newHouseholdOwnerId: '' }));
+              }}
+            >
+              {eligibleHouseholdOwners.length === 0 ? (
+                <option value="">No eligible users available</option>
+              ) : (
+                eligibleHouseholdOwners.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.displayName} ({u.email})
+                  </option>
+                ))
+              )}
+            </Select>
+          </FormField>
+          <Button
+            type="submit"
+            className="w-full"
+            disabled={eligibleHouseholdOwners.length === 0 || createHouseholdMutation.isPending}
+          >
+            Create Household
+          </Button>
+        </form>
+      </ModalDialog>
+
+      {/* Rename Household Modal */}
+      <ModalDialog
+        open={Boolean(editingHousehold)}
+        onClose={() => {
+          setEditingHousehold(null);
+          setFormErrors({});
+        }}
+        title="Rename Household Grow Scope"
+        subtitle="Updates the household label for all assigned members"
+        variant="center"
+      >
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!editHouseholdName.trim()) {
+              setFormErrors({ editHouseholdName: 'Household name is required.' });
+              return;
+            }
+            setFormErrors({});
+            updateHouseholdMutation.mutate();
+          }}
+          className="space-y-3"
+        >
+          <FormField label="Household Name" required error={formErrors.editHouseholdName}>
+            <Input
+              error={Boolean(formErrors.editHouseholdName)}
+              value={editHouseholdName}
+              onChange={(e) => {
+                setEditHouseholdName(e.target.value);
+                setFormErrors({});
+              }}
+              placeholder="e.g., Main Indoor Grow"
+            />
+          </FormField>
+          <Button type="submit" className="w-full" disabled={updateHouseholdMutation.isPending}>
+            Save Name
           </Button>
         </form>
       </ModalDialog>

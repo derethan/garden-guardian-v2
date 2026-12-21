@@ -76,6 +76,17 @@ export const householdSummarySchema = z.object({
 });
 export type HouseholdSummary = z.infer<typeof householdSummarySchema>;
 
+export const adminCreateHouseholdSchema = z.object({
+  name: z.string().trim().min(1, 'Household name is required').max(120),
+  ownerUserId: entityIdSchema,
+});
+export type AdminCreateHouseholdInput = z.infer<typeof adminCreateHouseholdSchema>;
+
+export const adminUpdateHouseholdSchema = z.object({
+  name: z.string().trim().min(1, 'Household name is required').max(120),
+});
+export type AdminUpdateHouseholdInput = z.infer<typeof adminUpdateHouseholdSchema>;
+
 export const adminUserSummarySchema = authUserSchema.extend({
   createdAt: isoDatetimeSchema,
   plantCount: z.number().int().nonnegative(),

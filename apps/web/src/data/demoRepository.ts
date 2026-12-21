@@ -5,8 +5,10 @@ import {
   formatPhenoCode,
   formatTagCode,
   tagCodeSchema,
+  type AdminCreateHouseholdInput,
   type AdminCreateUserInput,
   type AdminResetPasswordInput,
+  type AdminUpdateHouseholdInput,
   type AdminUpdateUserInput,
   type AdminUserSummary,
   type AssignTagInput,
@@ -142,6 +144,13 @@ export class DemoRepository implements DataRepository {
   private dataset: DemoDatasetKey;
   private state: DemoState;
   private demoProfile: AuthUser = { ...DEMO_USER };
+  private demoHouseholds: Array<{ id: string; name: string; ownerUserId: string }> = [
+    {
+      id: 'demo-household',
+      name: 'Demo Household Grow',
+      ownerUserId: 'demo-user',
+    },
+  ];
   private demoUsers: AdminUserSummary[] = [
     {
       ...DEMO_USER,
@@ -286,26 +295,106 @@ export class DemoRepository implements DataRepository {
   }
 
   async adminListHouseholds(): Promise<HouseholdSummary[]> {
-    return [
-      {
-        id: 'demo-household',
-        name: 'Demo Household Grow',
-        ownerUserId: 'demo-user',
-        memberCount: this.demoUsers.filter((u) => u.householdId === 'demo-household').length,
-      },
-    ];
+    return this.demoHouseholds.map((h) => ({
+      ...h,
+      memberCount: this.demoUsers.filter((u) => u.householdId === h.id).length,
+    }));
+  }
+
+  async adminCreateHousehold(input: AdminCreateHouseholdInput): Promise<HouseholdSummary> {
+    const owner = this.demoUsers.find((u) => u.id === input.ownerUserId);
+    if (!owner) {
+      throw new RepositoryError(404, 'NOT_FOUND', 'Owner user not found');
+    }
+    if (this.demoHouseholds.some((h) => h.ownerUserId === input.ownerUserId)) {
+      throw new RepositoryError(
+        409,
+        'OWNER_ALREADY_HAS_HOUSEHOLD',
+        'This user already owns a household grow scope',
+      );
+    }
+    const created = {
+      id: genId('hh'),
+      name: input.name.trim(),
+      ownerUserId: input.ownerUserId,
+    };
+    this.demoHouseholds.push(created);
+    owner.householdId = created.id;
+    owner.householdName = created.name;
+    if (owner.id === this.demoProfile.id) {
+      this.demoProfile.householdId = created.id;
+      this.demoProfile.householdName = created.name;
+    }
+    return { ...created, memberCount: 1 };
+  }
+
+  async adminUpdateHousehold(id: string, input: AdminUpdateHouseholdInput): Promise<HouseholdSummary> {
+    const target = this.demoHouseholds.find((h) => h.id === id);
+    if (!target) {
+      throw new RepositoryError(404, 'NOT_FOUND', 'Household not found');
+    }
+    target.name = input.name.trim();
+    for (const u of this.demoUsers) {
+      if (u.householdId === id) {
+        u.householdName = target.name;
+      }
+    }
+    if (this.demoProfile.householdId === id) {
+      this.demoProfile.householdName = target.name;
+    }
+    return {
+      ...target,
+      memberCount: this.demoUsers.filter((u) => u.householdId === id).length,
+    };
+  }
+
+  async adminDeleteHousehold(id: string): Promise<void> {
+    const idx = this.demoHouseholds.findIndex((h) => h.id === id);
+    if (idx === -1) {
+      throw new RepositoryError(404, 'NOT_FOUND', 'Household not found');
+    }
+    const memberCount = this.demoUsers.filter((u) => u.householdId === id).length;
+    if (memberCount > 0) {
+      throw new RepositoryError(
+        409,
+        'HOUSEHOLD_HAS_MEMBERS',
+        'Reassign or remove all members before deleting this household',
+      );
+    }
+    this.demoHouseholds.splice(idx, 1);
   }
 
   async adminCreateUser(input: AdminCreateUserInput): Promise<AdminUserSummary> {
     const now = new Date().toISOString();
+    const userId = genId('usr');
+    let householdId = input.householdId ?? null;
+    let householdName: string | null = null;
+
+    if (householdId) {
+      const target = this.demoHouseholds.find((h) => h.id === householdId);
+      if (!target) {
+        throw new RepositoryError(404, 'NOT_FOUND', 'Target household not found');
+      }
+      householdName = target.name;
+    } else {
+      const soloHousehold = {
+        id: genId('hh'),
+        name: `${input.displayName}'s Grow`,
+        ownerUserId: userId,
+      };
+      this.demoHouseholds.push(soloHousehold);
+      householdId = soloHousehold.id;
+      householdName = soloHousehold.name;
+    }
+
     const created: AdminUserSummary = {
-      id: genId('usr'),
+      id: userId,
       email: input.email.trim().toLowerCase(),
       displayName: input.displayName,
       role: input.role ?? 'user',
       isActive: true,
-      householdId: input.householdId ?? null,
-      householdName: input.householdId === 'demo-household' ? 'Demo Household Grow' : `${input.displayName}'s Grow`,
+      householdId,
+      householdName,
       lastLoginAt: null,
       createdAt: now,
       plantCount: 0,
@@ -320,8 +409,28 @@ export class DemoRepository implements DataRepository {
     if (!user) throw new RepositoryError(404, 'NOT_FOUND', 'User not found');
     Object.assign(user, input);
     if (input.householdId !== undefined) {
-      user.householdName =
-        input.householdId === 'demo-household' ? 'Demo Household Grow' : `${user.displayName}'s Grow`;
+      if (input.householdId) {
+        const target = this.demoHouseholds.find((h) => h.id === input.householdId);
+        user.householdName = target?.name ?? null;
+      } else {
+        let own = this.demoHouseholds.find((h) => h.ownerUserId === user.id);
+        if (!own) {
+          own = {
+            id: genId('hh'),
+            name: `${user.displayName}'s Grow`,
+            ownerUserId: user.id,
+          };
+          this.demoHouseholds.push(own);
+        }
+        user.householdId = own.id;
+        user.householdName = own.name;
+      }
+    }
+    if (user.id === this.demoProfile.id) {
+      this.demoProfile.displayName = user.displayName;
+      this.demoProfile.email = user.email;
+      this.demoProfile.householdId = user.householdId;
+      this.demoProfile.householdName = user.householdName;
     }
     return { ...user };
   }

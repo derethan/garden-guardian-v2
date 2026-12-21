@@ -1,6 +1,8 @@
 import type {
+  AdminCreateHouseholdInput,
   AdminCreateUserInput,
   AdminResetPasswordInput,
+  AdminUpdateHouseholdInput,
   AdminUpdateUserInput,
   AdminUserSummary,
   AssignTagInput,
@@ -203,6 +205,26 @@ export class ApiRepository implements DataRepository {
 
   adminListHouseholds(): Promise<HouseholdSummary[]> {
     return this.request<HouseholdSummary[]>('/admin/households');
+  }
+
+  adminCreateHousehold(input: AdminCreateHouseholdInput): Promise<HouseholdSummary> {
+    return this.request<HouseholdSummary>('/admin/households', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  }
+
+  adminUpdateHousehold(id: string, input: AdminUpdateHouseholdInput): Promise<HouseholdSummary> {
+    return this.request<HouseholdSummary>(`/admin/households/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    });
+  }
+
+  adminDeleteHousehold(id: string): Promise<void> {
+    return this.request<void>(`/admin/households/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
   }
 
   adminCreateUser(input: AdminCreateUserInput): Promise<AdminUserSummary> {

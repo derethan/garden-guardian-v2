@@ -1,6 +1,8 @@
 import type {
+  AdminCreateHouseholdInput,
   AdminCreateUserInput,
   AdminResetPasswordInput,
+  AdminUpdateHouseholdInput,
   AdminUpdateUserInput,
   AdminUserSummary,
   AssignTagInput,
@@ -75,6 +77,9 @@ export interface DataRepository {
   // Admin User & Household Management
   adminListUsers(): Promise<AdminUserSummary[]>;
   adminListHouseholds(): Promise<HouseholdSummary[]>;
+  adminCreateHousehold(input: AdminCreateHouseholdInput): Promise<HouseholdSummary>;
+  adminUpdateHousehold(id: string, input: AdminUpdateHouseholdInput): Promise<HouseholdSummary>;
+  adminDeleteHousehold(id: string): Promise<void>;
   adminCreateUser(input: AdminCreateUserInput): Promise<AdminUserSummary>;
   adminUpdateUser(id: string, input: AdminUpdateUserInput): Promise<AdminUserSummary>;
   adminResetUserPassword(id: string, input: AdminResetPasswordInput): Promise<void>;

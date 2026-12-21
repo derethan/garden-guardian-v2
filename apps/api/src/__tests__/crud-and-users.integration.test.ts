@@ -225,6 +225,40 @@ describe('Full CRUD, 409 Safe-Delete Guards, Account Self-Service & Admin/Househ
     expect(disabledCall.status).toBe(403);
     expect(disabledCall.body.error).toBe('ACCOUNT_DISABLED');
 
+    // Admin creates a dedicated household owned by member, renames it, verifies 409 guard, then deletes when empty
+    const createHhRes = await adminAgent
+      .post('/api/admin/households')
+      .set('X-GG-Request', '1')
+      .send({ name: 'Partner Tent Collective', ownerUserId: memberId });
+    expect(createHhRes.status).toBe(201);
+    const createdHhId = createHhRes.body.id as string;
+    expect(createHhRes.body.memberCount).toBe(1);
+
+    const renameHhRes = await adminAgent
+      .patch(`/api/admin/households/${createdHhId}`)
+      .set('X-GG-Request', '1')
+      .send({ name: 'Partner Basement Grow' });
+    expect(renameHhRes.status).toBe(200);
+    expect(renameHhRes.body.name).toBe('Partner Basement Grow');
+
+    const deleteBusyHh = await adminAgent
+      .delete(`/api/admin/households/${createdHhId}`)
+      .set('X-GG-Request', '1');
+    expect(deleteBusyHh.status).toBe(409);
+    expect(deleteBusyHh.body.error).toBe('HOUSEHOLD_HAS_MEMBERS');
+
+    // Move member back to admin's household so the custom household becomes empty and deletable
+    const moveBackRes = await adminAgent
+      .patch(`/api/admin/users/${memberId}`)
+      .set('X-GG-Request', '1')
+      .send({ householdId: adminHouseholdId });
+    expect(moveBackRes.status).toBe(200);
+
+    const deleteEmptyHh = await adminAgent
+      .delete(`/api/admin/households/${createdHhId}`)
+      .set('X-GG-Request', '1');
+    expect(deleteEmptyHh.status).toBe(204);
+
     // Admin deletes member & shared space cleanly
     expect(
       (await adminAgent.delete(`/api/admin/users/${memberId}`).set('X-GG-Request', '1')).status,

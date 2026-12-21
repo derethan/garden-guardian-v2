@@ -4,11 +4,15 @@ import path from 'node:path';
 import { Router } from 'express';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import {
+  adminCreateHouseholdSchema,
   adminCreateUserSchema,
   adminResetPasswordSchema,
+  adminUpdateHouseholdSchema,
   adminUpdateUserSchema,
+  type AdminCreateHouseholdInput,
   type AdminCreateUserInput,
   type AdminResetPasswordInput,
+  type AdminUpdateHouseholdInput,
   type AdminUpdateUserInput,
   type AdminUserSummary,
   type HouseholdSummary,
@@ -107,6 +111,136 @@ adminRouter.get(
     }));
 
     res.json(result);
+  }),
+);
+
+adminRouter.post(
+  '/households',
+  validateBody(adminCreateHouseholdSchema),
+  asyncHandler(async (req, res) => {
+    const input = req.body as AdminCreateHouseholdInput;
+    const db = getDb();
+
+    const [ownerRows, existingOwned] = await Promise.all([
+      db.select({ id: users.id }).from(users).where(eq(users.id, input.ownerUserId)).limit(1),
+      db
+        .select({ id: households.id })
+        .from(households)
+        .where(eq(households.ownerUserId, input.ownerUserId))
+        .limit(1),
+    ]);
+
+    if (!ownerRows[0]) {
+      throw new AppError(404, 'NOT_FOUND', 'Owner user not found');
+    }
+    if (existingOwned[0]) {
+      throw new AppError(
+        409,
+        'OWNER_ALREADY_HAS_HOUSEHOLD',
+        'This user already owns a household grow scope',
+      );
+    }
+
+    const now = new Date();
+    const householdId = randomUUID();
+
+    await db.transaction(async (tx) => {
+      await tx.insert(households).values({
+        id: householdId,
+        name: input.name,
+        ownerUserId: input.ownerUserId,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      // Move the owner user into their newly created household as owner
+      await tx.delete(householdMembers).where(eq(householdMembers.userId, input.ownerUserId));
+      await tx.insert(householdMembers).values({
+        id: randomUUID(),
+        householdId,
+        userId: input.ownerUserId,
+        memberRole: 'owner',
+        createdAt: now,
+      });
+    });
+
+    const summary: HouseholdSummary = {
+      id: householdId,
+      name: input.name,
+      ownerUserId: input.ownerUserId,
+      memberCount: 1,
+    };
+    res.status(201).json(summary);
+  }),
+);
+
+adminRouter.patch(
+  '/households/:id',
+  validateBody(adminUpdateHouseholdSchema),
+  asyncHandler(async (req, res) => {
+    const targetId = String(req.params.id);
+    const input = req.body as AdminUpdateHouseholdInput;
+    const db = getDb();
+
+    const rows = await db
+      .select()
+      .from(households)
+      .where(eq(households.id, targetId))
+      .limit(1);
+    const existing = rows[0];
+    if (!existing) {
+      throw new AppError(404, 'NOT_FOUND', 'Household not found');
+    }
+
+    await db
+      .update(households)
+      .set({ name: input.name, updatedAt: new Date() })
+      .where(eq(households.id, targetId));
+
+    const members = await db
+      .select({ id: householdMembers.id })
+      .from(householdMembers)
+      .where(eq(householdMembers.householdId, targetId));
+
+    const summary: HouseholdSummary = {
+      id: existing.id,
+      name: input.name,
+      ownerUserId: existing.ownerUserId,
+      memberCount: members.length,
+    };
+    res.json(summary);
+  }),
+);
+
+adminRouter.delete(
+  '/households/:id',
+  asyncHandler(async (req, res) => {
+    const targetId = String(req.params.id);
+    const db = getDb();
+
+    const rows = await db
+      .select({ id: households.id })
+      .from(households)
+      .where(eq(households.id, targetId))
+      .limit(1);
+    if (!rows[0]) {
+      throw new AppError(404, 'NOT_FOUND', 'Household not found');
+    }
+
+    const members = await db
+      .select({ id: householdMembers.id })
+      .from(householdMembers)
+      .where(eq(householdMembers.householdId, targetId));
+    if (members.length > 0) {
+      throw new AppError(
+        409,
+        'HOUSEHOLD_HAS_MEMBERS',
+        'Reassign or remove all members before deleting this household',
+      );
+    }
+
+    await db.delete(households).where(eq(households.id, targetId));
+    res.status(204).end();
   }),
 );
 
