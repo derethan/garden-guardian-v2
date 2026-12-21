@@ -2,12 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import {
+  batchCreatePhenotypesSchema,
   computePhenotypeRollup,
   createCultivarSchema,
   createPhenotypeSchema,
+  formatPhenoCode,
   phenotypeComparisonFilterSchema,
   updateCultivarSchema,
   updatePhenotypeSchema,
+  type BatchCreatePhenotypesInput,
   type CreateCultivarInput,
   type CreatePhenotypeInput,
   type Cultivar,
@@ -382,6 +385,61 @@ geneticsRouter.post(
     };
     await db.insert(phenotypes).values(row);
     res.status(201).json(serializePhenotype(row));
+  }),
+);
+
+geneticsRouter.post(
+  '/phenotypes/batch',
+  validateBody(batchCreatePhenotypesSchema),
+  asyncHandler(async (req, res) => {
+    const userId = getAuthUserId(req);
+    const input = req.body as BatchCreatePhenotypesInput;
+    const db = getDb();
+
+    const cultivarRows = await db
+      .select({ id: cultivars.id })
+      .from(cultivars)
+      .where(and(eq(cultivars.id, input.cultivarId), eq(cultivars.userId, userId)))
+      .limit(1);
+    if (!cultivarRows[0]) {
+      throw new AppError(404, 'NOT_FOUND', 'Cultivar not found');
+    }
+
+    const codes = Array.from({ length: input.count }, (_, idx) =>
+      formatPhenoCode(input.prefix, input.startNumber + idx, input.padLength),
+    );
+
+    const existingRows = await db
+      .select({ code: phenotypes.code })
+      .from(phenotypes)
+      .where(and(eq(phenotypes.userId, userId), eq(phenotypes.cultivarId, input.cultivarId)));
+
+    const existingSet = new Set(existingRows.map((r) => r.code.toLowerCase()));
+    const conflicts = codes.filter((code) => existingSet.has(code.toLowerCase()));
+    if (conflicts.length > 0) {
+      throw new AppError(
+        409,
+        'CONFLICT',
+        `Phenotype code(s) already exist for this cultivar: ${conflicts.slice(0, 5).join(', ')}${
+          conflicts.length > 5 ? ` (+${conflicts.length - 5} more)` : ''
+        }`,
+      );
+    }
+
+    const now = new Date();
+    const rows = codes.map((code) => ({
+      id: randomUUID(),
+      cultivarId: input.cultivarId,
+      userId,
+      code,
+      verdict: input.verdict,
+      notes: input.notes ?? null,
+      createdAt: now,
+      updatedAt: now,
+    }));
+
+    await db.insert(phenotypes).values(rows);
+    res.status(201).json(rows.map(serializePhenotype));
   }),
 );
 

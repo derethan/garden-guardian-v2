@@ -18,6 +18,71 @@ export function formatTagCode(prefix: string, num: number, padLength = 3): strin
   return `${cleanPrefix}${String(num).padStart(padLength, '0')}`;
 }
 
+export function formatPhenoCode(prefix: string, num: number, padLength = 2): string {
+  const cleanPrefix = prefix.trim();
+  return `${cleanPrefix}${String(num).padStart(padLength, '0')}`;
+}
+
+export function suggestPhenoPrefix(cultivarName: string, existingCodes: string[] = []): string {
+  // Prefer matching the prefix pattern of existing numbered codes for this cultivar (e.g. "BD-04" -> "BD-")
+  for (let i = existingCodes.length - 1; i >= 0; i -= 1) {
+    const match = existingCodes[i]?.trim().match(/^(.+?)(\d+)$/);
+    if (match?.[1]) {
+      return match[1];
+    }
+  }
+
+  // Otherwise derive short uppercase initials from the cultivar name (e.g. "Blue Dream F2" -> "BD-")
+  const words = cultivarName
+    .trim()
+    .split(/[^A-Za-z0-9]+/)
+    .filter((w) => w.length > 0 && !/^(F\d+|S\d+|BX\d+|R\d+|AUTO|FEM|REG)$/i.test(w));
+
+  if (words.length >= 2) {
+    const initials = words
+      .slice(0, 3)
+      .map((w) => w[0]!.toUpperCase())
+      .join('');
+    return `${initials}-`;
+  }
+
+  const single = words[0] ?? cultivarName.replace(/[^A-Za-z0-9]/g, '');
+  if (single.length > 0) {
+    return `${single.slice(0, 3).toUpperCase()}-`;
+  }
+
+  return 'PH-';
+}
+
+export function suggestNextPhenoNumber(prefix: string, existingCodes: string[]): number {
+  const normalizedPrefix = prefix.trim().toLowerCase();
+  let maxNum = 0;
+  for (const rawCode of existingCodes) {
+    const code = rawCode.trim();
+    if (!code.toLowerCase().startsWith(normalizedPrefix)) continue;
+    const suffix = code.slice(normalizedPrefix.length);
+    if (/^\d+$/.test(suffix)) {
+      const parsed = Number.parseInt(suffix, 10);
+      if (parsed > maxNum) maxNum = parsed;
+    }
+  }
+  return maxNum + 1;
+}
+
+export function suggestNextPhenoCode(sourceCode: string, existingCodes: string[]): string {
+  const trimmed = sourceCode.trim();
+  const match = trimmed.match(/^(.+?)(\d+)$/);
+  if (match?.[1] && match[2]) {
+    const prefix = match[1];
+    const padLength = Math.max(2, match[2].length);
+    const nextNum = suggestNextPhenoNumber(prefix, existingCodes);
+    return formatPhenoCode(prefix, nextNum, padLength);
+  }
+  const basePrefix = trimmed ? `${trimmed}-` : 'PH-';
+  const nextNum = Math.max(2, suggestNextPhenoNumber(basePrefix, existingCodes));
+  return formatPhenoCode(basePrefix, nextNum, 2);
+}
+
 export function parseTagCodeFromScan(rawInput: string): string | null {
   const trimmed = rawInput.trim();
   if (!trimmed) {

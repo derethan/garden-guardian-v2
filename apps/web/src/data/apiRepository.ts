@@ -5,6 +5,7 @@ import type {
   AdminUserSummary,
   AssignTagInput,
   AuthUser,
+  BatchCreatePhenotypesInput,
   BatchCreateTagsInput,
   ChangePasswordInput,
   CreateCultivarInput,
@@ -315,6 +316,13 @@ export class ApiRepository implements DataRepository {
 
   createPhenotype(input: CreatePhenotypeInput): Promise<Phenotype> {
     return this.request<Phenotype>('/phenotypes', { method: 'POST', body: JSON.stringify(input) });
+  }
+
+  batchCreatePhenotypes(input: BatchCreatePhenotypesInput): Promise<Phenotype[]> {
+    return this.request<Phenotype[]>('/phenotypes/batch', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   }
 
   updatePhenotype(id: string, input: UpdatePhenotypeInput): Promise<Phenotype> {

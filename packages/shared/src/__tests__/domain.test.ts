@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  batchCreatePhenotypesSchema,
   buildLineageTree,
   computeDaysToRoot,
   computeFloweringDays,
   computePhenotypeRollup,
   deriveStageMilestones,
+  formatPhenoCode,
   formatTagCode,
   parseTagCodeFromScan,
+  suggestNextPhenoCode,
+  suggestNextPhenoNumber,
+  suggestPhenoPrefix,
   tagCodeSchema,
   takeClonesInputSchema,
   upsertPhenoEvaluationSchema,
@@ -335,5 +340,46 @@ describe('input schema constraints', () => {
         vigor: 6,
       }),
     ).toThrow();
+  });
+
+  it('validates batchCreatePhenotypesSchema bounds and defaults', () => {
+    const parsed = batchCreatePhenotypesSchema.parse({
+      cultivarId: 'cult-1',
+      prefix: 'BD-',
+      count: 10,
+    });
+    expect(parsed.startNumber).toBe(1);
+    expect(parsed.padLength).toBe(2);
+    expect(parsed.verdict).toBe('evaluating');
+
+    expect(() =>
+      batchCreatePhenotypesSchema.parse({
+        cultivarId: 'cult-1',
+        prefix: 'BD-',
+        count: 51,
+      }),
+    ).toThrow();
+  });
+});
+
+describe('phenotype code suggestion helpers', () => {
+  it('formats sequential phenotype codes cleanly', () => {
+    expect(formatPhenoCode('BD-', 1, 2)).toBe('BD-01');
+    expect(formatPhenoCode('BD-', 10, 2)).toBe('BD-10');
+    expect(formatPhenoCode('#', 3, 2)).toBe('#03');
+  });
+
+  it('suggests prefix from existing cultivar codes or cultivar name initials', () => {
+    expect(suggestPhenoPrefix('Blue Dream F2', ['BD-01', 'BD-04'])).toBe('BD-');
+    expect(suggestPhenoPrefix('Blue Dream F2', [])).toBe('BD-');
+    expect(suggestPhenoPrefix('Northern Lights', [])).toBe('NL-');
+    expect(suggestPhenoPrefix('Gelato', [])).toBe('GEL-');
+  });
+
+  it('computes the next sequential phenotype number and code', () => {
+    expect(suggestNextPhenoNumber('BD-', ['BD-01', 'BD-04', 'BD-02'])).toBe(5);
+    expect(suggestNextPhenoNumber('BD-', [])).toBe(1);
+    expect(suggestNextPhenoCode('BD-04', ['BD-01', 'BD-04'])).toBe('BD-05');
+    expect(suggestNextPhenoCode('PURPLE', ['PURPLE'])).toBe('PURPLE-02');
   });
 });

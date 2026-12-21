@@ -2,6 +2,7 @@ import {
   buildLineageTree,
   computePhenotypeRollup,
   deriveStageMilestones,
+  formatPhenoCode,
   formatTagCode,
   tagCodeSchema,
   type AdminCreateUserInput,
@@ -10,6 +11,7 @@ import {
   type AdminUserSummary,
   type AssignTagInput,
   type AuthUser,
+  type BatchCreatePhenotypesInput,
   type BatchCreateTagsInput,
   type ChangePasswordInput,
   type CreateCultivarInput,
@@ -541,6 +543,47 @@ export class DemoRepository implements DataRepository {
     this.state.phenotypes.push(pheno);
     this.persist();
     return pheno;
+  }
+
+  async batchCreatePhenotypes(input: BatchCreatePhenotypesInput): Promise<Phenotype[]> {
+    const cultivar = this.state.cultivars.find((c) => c.id === input.cultivarId);
+    if (!cultivar) {
+      throw new RepositoryError(404, 'NOT_FOUND', 'Cultivar not found');
+    }
+    const padLength = input.padLength ?? 2;
+    const startNumber = input.startNumber ?? 1;
+    const codes = Array.from({ length: input.count }, (_, idx) =>
+      formatPhenoCode(input.prefix, startNumber + idx, padLength),
+    );
+    const existingSet = new Set(
+      this.state.phenotypes
+        .filter((p) => p.cultivarId === input.cultivarId)
+        .map((p) => p.code.toLowerCase()),
+    );
+    const conflicts = codes.filter((code) => existingSet.has(code.toLowerCase()));
+    if (conflicts.length > 0) {
+      throw new RepositoryError(
+        409,
+        'CONFLICT',
+        `Phenotype code(s) already exist for this cultivar: ${conflicts.slice(0, 5).join(', ')}${
+          conflicts.length > 5 ? ` (+${conflicts.length - 5} more)` : ''
+        }`,
+      );
+    }
+
+    const now = new Date().toISOString();
+    const created: Phenotype[] = codes.map((code) => ({
+      id: genId('ph'),
+      cultivarId: input.cultivarId,
+      code,
+      verdict: input.verdict ?? 'evaluating',
+      notes: input.notes ?? null,
+      createdAt: now,
+      updatedAt: now,
+    }));
+    this.state.phenotypes.push(...created);
+    this.persist();
+    return created;
   }
 
   async updatePhenotype(id: string, input: UpdatePhenotypeInput): Promise<Phenotype> {

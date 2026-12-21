@@ -81,4 +81,44 @@ describe('DemoRepository parity & dual datasets', () => {
     const comparison = await repo.getPhenotypeComparison();
     expect(comparison.length).toBeGreaterThanOrEqual(2);
   });
+
+  it('batch-creates sequential phenotypes for a seed pack and rejects code conflicts atomically', async () => {
+    const repo = new DemoRepository('cannabis');
+    repo.reset();
+
+    const cultivar = await repo.createCultivar({
+      name: 'Lemon Haze F2',
+      breeder: 'Test Breeder',
+    });
+
+    const created = await repo.batchCreatePhenotypes({
+      cultivarId: cultivar.id,
+      prefix: 'LH-',
+      startNumber: 1,
+      count: 10,
+      padLength: 2,
+      verdict: 'evaluating',
+      notes: '10-pack feminized seeds',
+    });
+
+    expect(created).toHaveLength(10);
+    expect(created[0]!.code).toBe('LH-01');
+    expect(created[9]!.code).toBe('LH-10');
+    expect(created.every((p) => p.notes === '10-pack feminized seeds')).toBe(true);
+
+    // Overlapping range must fail with 409 CONFLICT without adding partial records
+    await expect(
+      repo.batchCreatePhenotypes({
+        cultivarId: cultivar.id,
+        prefix: 'LH-',
+        startNumber: 9,
+        count: 3,
+        padLength: 2,
+        verdict: 'evaluating',
+      }),
+    ).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
+
+    const allForCultivar = await repo.listPhenotypes(cultivar.id);
+    expect(allForCultivar).toHaveLength(10);
+  });
 });

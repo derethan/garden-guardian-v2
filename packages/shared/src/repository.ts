@@ -5,6 +5,7 @@ import type {
   AdminUserSummary,
   AssignTagInput,
   AuthUser,
+  BatchCreatePhenotypesInput,
   BatchCreateTagsInput,
   ChangePasswordInput,
   CreateCultivarInput,
@@ -104,6 +105,7 @@ export interface DataRepository {
 
   listPhenotypes(cultivarId?: string): Promise<Phenotype[]>;
   createPhenotype(input: CreatePhenotypeInput): Promise<Phenotype>;
+  batchCreatePhenotypes(input: BatchCreatePhenotypesInput): Promise<Phenotype[]>;
   updatePhenotype(id: string, input: UpdatePhenotypeInput): Promise<Phenotype>;
   deletePhenotype(id: string): Promise<void>;
   getPhenotypeComparison(filter?: PhenotypeComparisonFilter): Promise<PhenotypeComparisonRow[]>;

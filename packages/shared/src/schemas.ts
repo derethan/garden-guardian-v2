@@ -233,6 +233,17 @@ export const createPhenotypeSchema = z.object({
 });
 export type CreatePhenotypeInput = z.infer<typeof createPhenotypeSchema>;
 
+export const batchCreatePhenotypesSchema = z.object({
+  cultivarId: entityIdSchema,
+  prefix: z.string().trim().min(1).max(30),
+  startNumber: z.number().int().min(1).max(99999).default(1),
+  count: z.number().int().min(1).max(50),
+  padLength: z.number().int().min(1).max(4).default(2),
+  verdict: phenoVerdictSchema.default('evaluating'),
+  notes: z.string().trim().max(2000).nullable().optional(),
+});
+export type BatchCreatePhenotypesInput = z.infer<typeof batchCreatePhenotypesSchema>;
+
 export const updatePhenotypeSchema = z.object({
   code: z.string().trim().min(1).max(40).optional(),
   verdict: phenoVerdictSchema.optional(),
