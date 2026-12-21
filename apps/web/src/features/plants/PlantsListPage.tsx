@@ -479,7 +479,7 @@ export function PlantsListPage() {
       <div
         role="tablist"
         aria-label="Filter plants by category"
-        className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible"
+        className="flex flex-wrap items-center gap-2 pt-0.5"
       >
         {PLANT_QUICK_CATEGORIES.map(({ key, label }) => {
           const active = categoryFilter === key;
@@ -504,17 +504,17 @@ export function PlantsListPage() {
               aria-selected={active}
               onClick={() => handleSelectCategory(active && key !== 'all' ? 'all' : key)}
               className={cn(
-                'inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition cursor-pointer',
+                'inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition cursor-pointer',
                 active
                   ? 'border-brand-border bg-brand-subtle text-brand-text shadow-xs'
                   : 'border-border-subtle bg-surface text-fg-muted hover:border-fg-muted/40 hover:text-fg',
               )}
             >
-              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{label}</span>
+              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="whitespace-nowrap">{label}</span>
               <span
                 className={cn(
-                  'rounded-md px-1.5 py-0.25 text-[10px] font-semibold tabular-nums',
+                  'rounded-md px-1.5 py-0.5 text-[10px] leading-none font-semibold tabular-nums',
                   active
                     ? 'bg-brand/20 text-brand-text'
                     : 'bg-surface-elevated text-fg-muted',
