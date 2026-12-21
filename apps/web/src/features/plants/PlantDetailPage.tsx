@@ -2,15 +2,21 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Activity,
   ArrowLeft,
   Award,
+  Check,
   Clock,
+  Crown,
   Droplets,
   GitBranch,
+  MapPin,
   Pencil,
   QrCode,
   Scissors,
+  Sprout,
   Trash2,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -70,6 +76,8 @@ export function PlantDetailPage() {
 
   // Edit Plant modal
   const [editPlantOpen, setEditPlantOpen] = useState(false);
+  const [inlineRenaming, setInlineRenaming] = useState(false);
+  const [inlineName, setInlineName] = useState('');
   const [editName, setEditName] = useState('');
   const [editZoneId, setEditZoneId] = useState('');
   const [editRunId, setEditRunId] = useState('');
@@ -155,6 +163,65 @@ export function PlantDetailPage() {
       });
     },
   });
+
+  const quickMoveZoneMutation = useMutation({
+    mutationFn: (toZoneId: string) =>
+      repository.createPlantEvent({
+        plantInstanceId: plantId,
+        eventType: 'move_zone',
+        toZoneId,
+      }),
+    onSuccess: (_ev, toZoneId) => {
+      const targetZone = zones.find((z) => z.id === toZoneId);
+      queryClient.invalidateQueries({ queryKey: ['plant', plantId] });
+      queryClient.invalidateQueries({ queryKey: ['plants'] });
+      queryClient.invalidateQueries({ queryKey: ['zones'] });
+      queryClient.invalidateQueries({ queryKey: ['events', plantId] });
+      toast.success(`Moved to ${targetZone?.name ?? 'selected zone'}`);
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to move plant'),
+  });
+
+  const quickStageMutation = useMutation({
+    mutationFn: (toStage: PlantStage) =>
+      repository.createPlantEvent({
+        plantInstanceId: plantId,
+        eventType: 'stage_change',
+        toStage,
+      }),
+    onSuccess: (_ev, toStage) => {
+      queryClient.invalidateQueries({ queryKey: ['plant', plantId] });
+      queryClient.invalidateQueries({ queryKey: ['plants'] });
+      queryClient.invalidateQueries({ queryKey: ['zones'] });
+      queryClient.invalidateQueries({ queryKey: ['events', plantId] });
+      toast.success(`Stage updated to ${toStage}`);
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to change stage'),
+  });
+
+  const quickPatchPlantMutation = useMutation({
+    mutationFn: (patch: { displayName?: string; status?: PlantStatus; role?: PlantRole }) =>
+      repository.updatePlant(plantId, patch),
+    onSuccess: (_res, patch) => {
+      queryClient.invalidateQueries({ queryKey: ['plant', plantId] });
+      queryClient.invalidateQueries({ queryKey: ['plants'] });
+      queryClient.invalidateQueries({ queryKey: ['zones'] });
+      if (patch.displayName) {
+        setInlineRenaming(false);
+        toast.success('Plant name updated');
+      } else if (patch.status) {
+        toast.success(`Status set to ${patch.status}`);
+      } else if (patch.role) {
+        toast.success(`Role set to ${patch.role}`);
+      }
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to update plant'),
+  });
+
+  const lifecycleBusy =
+    quickMoveZoneMutation.isPending ||
+    quickStageMutation.isPending ||
+    quickPatchPlantMutation.isPending;
 
   const updatePlantMutation = useMutation({
     mutationFn: () =>
@@ -262,6 +329,15 @@ export function PlantDetailPage() {
 
   const rootDays = computeDaysToRoot(plant);
   const flowerDays = computeFloweringDays(plant);
+  const statusTone =
+    plant.status === 'culled'
+      ? 'rose'
+      : plant.status === 'harvested'
+        ? 'amber'
+        : plant.status === 'archived'
+          ? 'neutral'
+          : 'emerald';
+  const availableZones = zones.filter((z) => !z.isArchived || z.id === plant.zoneId);
 
   return (
     <div className="space-y-5">
@@ -302,6 +378,9 @@ export function PlantDetailPage() {
                 {plant.stage}
                 {plant.stage === 'flower' && flowerDays !== null ? ` Day ${flowerDays}` : ''}
               </Badge>
+              {plant.status !== 'active' ? (
+                <Badge tone={statusTone}>{plant.status}</Badge>
+              ) : null}
               <Badge tone={verdictTone(plant.phenotypeVerdict)}>{plant.phenotypeVerdict}</Badge>
               <Badge>Gen {plant.generation}</Badge>
               {plant.activeTagCode ? (
@@ -313,10 +392,84 @@ export function PlantDetailPage() {
                 </Link>
               ) : null}
             </div>
-            <h1 className="mt-2 text-2xl font-bold text-fg">{plant.displayName}</h1>
+            {inlineRenaming ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const trimmed = inlineName.trim();
+                  if (!trimmed) return;
+                  if (trimmed === plant.displayName) {
+                    setInlineRenaming(false);
+                    return;
+                  }
+                  quickPatchPlantMutation.mutate({ displayName: trimmed });
+                }}
+                className="mt-2 flex items-center gap-1.5"
+              >
+                <Input
+                  autoFocus
+                  aria-label="Edit plant display name"
+                  className="min-h-9 max-w-xs text-base font-semibold"
+                  value={inlineName}
+                  onChange={(e) => setInlineName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setInlineRenaming(false);
+                    }
+                  }}
+                />
+                <Button
+                  type="submit"
+                  size="icon"
+                  className="h-9 w-9 shrink-0"
+                  aria-label="Save display name"
+                  disabled={!inlineName.trim() || quickPatchPlantMutation.isPending}
+                >
+                  <Check className="h-4 w-4" />
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="h-9 w-9 shrink-0"
+                  aria-label="Cancel rename"
+                  onClick={() => setInlineRenaming(false)}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </form>
+            ) : (
+              <div className="mt-2 flex items-center gap-1.5">
+                <h1 className="text-2xl font-bold text-fg">{plant.displayName}</h1>
+                <button
+                  type="button"
+                  aria-label="Rename plant"
+                  title="Rename plant"
+                  onClick={() => {
+                    setInlineName(plant.displayName);
+                    setInlineRenaming(true);
+                  }}
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-fg-muted transition hover:bg-surface-elevated hover:text-fg cursor-pointer"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
             <p className="text-xs text-fg-muted">
-              {plant.cultivarName} · <span className="font-mono">{plant.phenotypeCode}</span> ·{' '}
-              {plant.zoneName} ({plant.spaceName})
+              <Link
+                to={`/manage?tab=cultivars&focus=${encodeURIComponent(plant.cultivarId)}`}
+                className="hover:text-brand-text hover:underline"
+              >
+                {plant.cultivarName}
+              </Link>{' '}
+              ·{' '}
+              <Link
+                to={`/manage?tab=phenotypes&focus=${encodeURIComponent(plant.phenotypeId)}`}
+                className="font-mono hover:text-brand-text hover:underline"
+              >
+                {plant.phenotypeCode}
+              </Link>{' '}
+              · {plant.zoneName} ({plant.spaceName})
               {rootDays !== null ? ` · Rooted in ${rootDays}d` : ''}
             </p>
             {plant.notes ? <p className="mt-1.5 text-xs text-fg-muted">{plant.notes}</p> : null}
@@ -343,6 +496,120 @@ export function PlantDetailPage() {
                 </Button>
               </Link>
             ) : null}
+          </div>
+        </div>
+
+        {/* Quick Lifecycle Controls (no Edit modal needed) */}
+        <div className="grid grid-cols-2 gap-2.5 border-t border-border-subtle pt-3 sm:grid-cols-4">
+          <div className="space-y-1">
+            <label
+              htmlFor="quick-zone-select"
+              className="flex items-center gap-1 text-[11px] font-medium text-fg-muted"
+            >
+              <MapPin className="h-3 w-3 text-brand-text" />
+              Tent / Zone
+            </label>
+            <Select
+              id="quick-zone-select"
+              className="min-h-9 rounded-lg px-2.5 py-1.5 text-xs"
+              disabled={lifecycleBusy}
+              value={plant.zoneId}
+              onChange={(e) => {
+                if (e.target.value && e.target.value !== plant.zoneId) {
+                  quickMoveZoneMutation.mutate(e.target.value);
+                }
+              }}
+            >
+              {availableZones.map((z) => (
+                <option key={z.id} value={z.id}>
+                  {z.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="quick-stage-select"
+              className="flex items-center gap-1 text-[11px] font-medium text-fg-muted"
+            >
+              <Sprout className="h-3 w-3 text-brand-text" />
+              Stage
+            </label>
+            <Select
+              id="quick-stage-select"
+              className="min-h-9 rounded-lg px-2.5 py-1.5 text-xs capitalize"
+              disabled={lifecycleBusy}
+              value={plant.stage}
+              onChange={(e) => {
+                const next = e.target.value as PlantStage;
+                if (next !== plant.stage) {
+                  quickStageMutation.mutate(next);
+                }
+              }}
+            >
+              {PLANT_STAGES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="quick-status-select"
+              className="flex items-center gap-1 text-[11px] font-medium text-fg-muted"
+            >
+              <Activity className="h-3 w-3 text-brand-text" />
+              Status
+            </label>
+            <Select
+              id="quick-status-select"
+              className="min-h-9 rounded-lg px-2.5 py-1.5 text-xs capitalize"
+              disabled={lifecycleBusy}
+              value={plant.status}
+              onChange={(e) => {
+                const next = e.target.value as PlantStatus;
+                if (next !== plant.status) {
+                  quickPatchPlantMutation.mutate({ status: next });
+                }
+              }}
+            >
+              {PLANT_STATUSES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="quick-role-select"
+              className="flex items-center gap-1 text-[11px] font-medium text-fg-muted"
+            >
+              <Crown className="h-3 w-3 text-brand-text" />
+              Role
+            </label>
+            <Select
+              id="quick-role-select"
+              className="min-h-9 rounded-lg px-2.5 py-1.5 text-xs capitalize"
+              disabled={lifecycleBusy}
+              value={plant.role}
+              onChange={(e) => {
+                const next = e.target.value as PlantRole;
+                if (next !== plant.role) {
+                  quickPatchPlantMutation.mutate({ role: next });
+                }
+              }}
+            >
+              {PLANT_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </Select>
           </div>
         </div>
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Award, Plus, Save, Star, Trash2 } from 'lucide-react';
+import { AlertTriangle, Award, Lock, LockOpen, Plus, Save, Star, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   BOTANICAL_AROMA_TAGS,
@@ -74,6 +74,13 @@ export function PhenoEvaluationForm({ plant }: PhenoEvaluationFormProps) {
   const [customTag, setCustomTag] = useState('');
   const [smokeEffect, setSmokeEffect] = useState<number | null>(null);
   const [notes, setNotes] = useState('');
+  const [verdictLocked, setVerdictLocked] = useState<boolean>(
+    () => plant.phenotypeVerdict !== 'evaluating',
+  );
+
+  useEffect(() => {
+    setVerdictLocked(plant.phenotypeVerdict !== 'evaluating');
+  }, [plant.id, plant.phenotypeVerdict]);
 
   useEffect(() => {
     if (!evaluation) return;
@@ -112,14 +119,29 @@ export function PhenoEvaluationForm({ plant }: PhenoEvaluationFormProps) {
   });
 
   const verdictMutation = useMutation({
-    mutationFn: (verdict: PhenoVerdict) =>
-      repository.updatePhenotype(plant.phenotypeId, { verdict }),
-    onSuccess: (_res, verdict) => {
+    mutationFn: async (verdict: PhenoVerdict) => {
+      await repository.updatePhenotype(plant.phenotypeId, { verdict });
+      let autoCulled = false;
+      if (verdict === 'cull' && plant.status !== 'culled') {
+        await repository.updatePlant(plant.id, { status: 'culled' });
+        autoCulled = true;
+      }
+      return { verdict, autoCulled };
+    },
+    onSuccess: ({ verdict, autoCulled }) => {
+      setVerdictLocked(true);
       queryClient.invalidateQueries({ queryKey: ['plant', plant.id] });
       queryClient.invalidateQueries({ queryKey: ['plants'] });
+      queryClient.invalidateQueries({ queryKey: ['zones'] });
+      queryClient.invalidateQueries({ queryKey: ['phenotypes'] });
       queryClient.invalidateQueries({ queryKey: ['phenoComparison'] });
-      toast.success(`Phenotype ${plant.phenotypeCode} marked as ${verdict}`);
+      toast.success(
+        autoCulled
+          ? `Phenotype ${plant.phenotypeCode} marked as cull — plant status set to culled`
+          : `Phenotype ${plant.phenotypeCode} marked as ${verdict}`,
+      );
     },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to update verdict'),
   });
 
   const clearEvalMutation = useMutation({
@@ -172,25 +194,68 @@ export function PhenoEvaluationForm({ plant }: PhenoEvaluationFormProps) {
               Phenotype Verdict ({plant.phenotypeCode})
             </span>
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {rootDays !== null ? <Badge tone="sky">Rooted: {rootDays}d</Badge> : null}
             {flowerDays !== null ? <Badge tone="violet">Flower: {flowerDays}d</Badge> : null}
+            <Button
+              size="sm"
+              variant="ghost"
+              className="min-h-8 px-2 text-xs"
+              aria-label={verdictLocked ? 'Unlock phenotype verdict' : 'Lock phenotype verdict'}
+              title={verdictLocked ? 'Unlock to change verdict' : 'Lock verdict'}
+              onClick={() => setVerdictLocked((prev) => !prev)}
+            >
+              {verdictLocked ? (
+                <>
+                  <Lock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>Unlock</span>
+                </>
+              ) : (
+                <>
+                  <LockOpen className="h-3.5 w-3.5 text-brand-text" />
+                  <span>Lock</span>
+                </>
+              )}
+            </Button>
           </div>
         </div>
         <div className="grid grid-cols-4 gap-2">
-          {PHENO_VERDICTS.map((v) => (
-            <Button
-              key={v}
-              size="sm"
-              variant={plant.phenotypeVerdict === v ? 'primary' : 'secondary'}
-              className="capitalize"
-              disabled={verdictMutation.isPending}
-              onClick={() => verdictMutation.mutate(v)}
-            >
-              {v}
-            </Button>
-          ))}
+          {PHENO_VERDICTS.map((v) => {
+            const isSelected = plant.phenotypeVerdict === v;
+            return (
+              <Button
+                key={v}
+                size="sm"
+                variant={
+                  isSelected ? (v === 'cull' ? 'danger' : 'primary') : 'secondary'
+                }
+                className="capitalize"
+                disabled={verdictLocked || verdictMutation.isPending}
+                onClick={() => verdictMutation.mutate(v)}
+              >
+                {v}
+              </Button>
+            );
+          })}
         </div>
+        {verdictLocked ? (
+          <p className="flex items-center gap-1.5 text-[11px] text-fg-muted">
+            <Lock className="h-3 w-3 shrink-0" />
+            <span>
+              Verdict locked to prevent accidental changes. Tap <strong>Unlock</strong> to change
+              it.
+            </span>
+          </p>
+        ) : (
+          <p className="flex items-start gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50/70 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/25 dark:text-amber-200/90">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              Changing verdict updates phenotype{' '}
+              <strong className="font-mono">{plant.phenotypeCode}</strong> across all plants sharing
+              it. Selecting <strong>Cull</strong> also marks this plant&apos;s status as culled.
+            </span>
+          </p>
+        )}
       </Card>
 
       {/* Grow Traits */}
