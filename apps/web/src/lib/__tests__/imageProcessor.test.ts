@@ -1,5 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { stripJpegMetadataSegments } from '../imageProcessor';
+import { detectImageFormat, stripJpegMetadataSegments } from '../imageProcessor';
+
+describe('detectImageFormat', () => {
+  it('detects JPEG, PNG, WebP, HEIC, AVIF, and unknown formats from magic bytes', () => {
+    expect(detectImageFormat(new Uint8Array([0xff, 0xd8, 0xff, 0xe1]))).toBe('jpeg');
+    expect(
+      detectImageFormat(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+    ).toBe('png');
+    expect(
+      detectImageFormat(
+        new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]),
+      ),
+    ).toBe('webp');
+    expect(
+      detectImageFormat(
+        new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63]),
+      ),
+    ).toBe('heic');
+    expect(
+      detectImageFormat(
+        new Uint8Array([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66]),
+      ),
+    ).toBe('avif');
+    expect(detectImageFormat(new Uint8Array([0x01, 0x02, 0x03]))).toBe('unknown');
+  });
+});
 
 describe('EXIF metadata stripping', () => {
   it('removes EXIF/GPS APP1 and COM segments from JPEG bytes while keeping SOI/EOI intact', () => {

@@ -47,6 +47,9 @@ export function PhotoCaptureButton({
         });
       } finally {
         setProcessing(false);
+        if (inputRef.current) {
+          inputRef.current.value = '';
+        }
       }
     },
     onSuccess: () => {
@@ -63,8 +66,9 @@ export function PhotoCaptureButton({
 
   function handleChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    e.target.value = '';
     if (!file) return;
+    // Do NOT clear e.target.value synchronously here: on Android Chrome,
+    // clearing the input before reading can invalidate the temporary camera file handle.
     uploadMutation.mutate(file);
   }
 
