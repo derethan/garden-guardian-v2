@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   batchCreatePhenotypesSchema,
   buildLineageTree,
+  cleanGeneticProfile,
   computeDaysToRoot,
   computeFloweringDays,
   computePhenotypeRollup,
@@ -9,6 +10,7 @@ import {
   formatPhenoCode,
   formatTagCode,
   parseTagCodeFromScan,
+  resolveInheritedGeneticProfile,
   suggestNextPhenoCode,
   suggestNextPhenoNumber,
   suggestPhenoPrefix,
@@ -381,5 +383,79 @@ describe('phenotype code suggestion helpers', () => {
     expect(suggestNextPhenoNumber('BD-', [])).toBe(1);
     expect(suggestNextPhenoCode('BD-04', ['BD-01', 'BD-04'])).toBe('BD-05');
     expect(suggestNextPhenoCode('PURPLE', ['PURPLE'])).toBe('PURPLE-02');
+  });
+});
+
+describe('GeneticProfile cascading lineage inheritance', () => {
+  it('cleans empty strings, nulls, and duplicate aroma tags', () => {
+    expect(cleanGeneticProfile(null)).toBeNull();
+    expect(cleanGeneticProfile({ thcRange: '   ', expectedAromas: [] })).toBeNull();
+    expect(
+      cleanGeneticProfile({
+        seedType: 'feminized',
+        thcRange: ' 20–24% ',
+        cbdRange: '',
+        expectedAromas: ['Berry', ' Pine ', 'Berry'],
+      }),
+    ).toEqual({
+      seedType: 'feminized',
+      thcRange: '20–24%',
+      expectedAromas: ['Berry', 'Pine'],
+    });
+  });
+
+  it('inherits from cultivar -> phenotype -> ancestor mother -> child clone with source tracking', () => {
+    const resolved = resolveInheritedGeneticProfile([
+      {
+        source: 'cultivar',
+        profile: {
+          seedType: 'feminized',
+          geneticLean: 'sativa_dominant',
+          floweringDaysMin: 63,
+          floweringDaysMax: 70,
+          stretchLevel: 'medium',
+          thcRange: '20–24%',
+        },
+      },
+      {
+        source: 'phenotype',
+        profile: {
+          floweringDaysMin: 58,
+          floweringDaysMax: 63,
+        },
+      },
+      {
+        source: 'ancestor',
+        profile: {
+          rootingDaysTarget: 9,
+        },
+      },
+      {
+        source: 'plant',
+        profile: {
+          stretchLevel: 'low',
+        },
+      },
+    ]);
+
+    expect(resolved.effective).toEqual({
+      seedType: 'feminized',
+      geneticLean: 'sativa_dominant',
+      floweringDaysMin: 58,
+      floweringDaysMax: 63,
+      rootingDaysTarget: 9,
+      stretchLevel: 'low',
+      thcRange: '20–24%',
+    });
+
+    expect(resolved.sources).toEqual({
+      seedType: 'cultivar',
+      geneticLean: 'cultivar',
+      floweringDaysMin: 'phenotype',
+      floweringDaysMax: 'phenotype',
+      rootingDaysTarget: 'ancestor',
+      stretchLevel: 'plant',
+      thcRange: 'cultivar',
+    });
   });
 });

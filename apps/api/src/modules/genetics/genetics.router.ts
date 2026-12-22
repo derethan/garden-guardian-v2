@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import {
   batchCreatePhenotypesSchema,
+  cleanGeneticProfile,
   computePhenotypeRollup,
   createCultivarSchema,
   createPhenotypeSchema,
@@ -49,6 +50,7 @@ function serializeCultivar(row: typeof cultivars.$inferSelect): Cultivar {
     breeder: row.breeder,
     lineageNotes: row.lineageNotes,
     notes: row.notes,
+    geneticProfile: row.geneticProfile ?? null,
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt),
   };
@@ -61,6 +63,7 @@ function serializePhenotype(row: typeof phenotypes.$inferSelect): Phenotype {
     code: row.code,
     verdict: row.verdict as PhenoVerdict,
     notes: row.notes,
+    geneticProfile: row.geneticProfile ?? null,
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt),
   };
@@ -81,6 +84,7 @@ function serializePlantInstance(row: typeof plantInstances.$inferSelect): PlantI
     stage: row.stage as PlantStage,
     status: row.status as PlantStatus,
     notes: row.notes,
+    geneticProfile: row.geneticProfile ?? null,
     startedAt: toIso(row.startedAt),
     rootedAt: toIsoNullable(row.rootedAt),
     flippedAt: toIsoNullable(row.flippedAt),
@@ -155,6 +159,7 @@ geneticsRouter.post(
       breeder: input.breeder ?? null,
       lineageNotes: input.lineageNotes ?? null,
       notes: input.notes ?? null,
+      geneticProfile: cleanGeneticProfile(input.geneticProfile),
       createdAt: now,
       updatedAt: now,
     };
@@ -188,6 +193,9 @@ geneticsRouter.patch(
         ...(input.breeder !== undefined ? { breeder: input.breeder } : {}),
         ...(input.lineageNotes !== undefined ? { lineageNotes: input.lineageNotes } : {}),
         ...(input.notes !== undefined ? { notes: input.notes } : {}),
+        ...(input.geneticProfile !== undefined
+          ? { geneticProfile: cleanGeneticProfile(input.geneticProfile) }
+          : {}),
         updatedAt: new Date(),
       })
       .where(and(eq(cultivars.id, id), eq(cultivars.userId, userId)));
@@ -380,6 +388,7 @@ geneticsRouter.post(
       code: input.code,
       verdict: input.verdict,
       notes: input.notes ?? null,
+      geneticProfile: cleanGeneticProfile(input.geneticProfile),
       createdAt: now,
       updatedAt: now,
     };
@@ -434,6 +443,7 @@ geneticsRouter.post(
       code,
       verdict: input.verdict,
       notes: input.notes ?? null,
+      geneticProfile: null,
       createdAt: now,
       updatedAt: now,
     }));
@@ -467,6 +477,9 @@ geneticsRouter.patch(
         ...(input.code !== undefined ? { code: input.code } : {}),
         ...(input.verdict !== undefined ? { verdict: input.verdict } : {}),
         ...(input.notes !== undefined ? { notes: input.notes } : {}),
+        ...(input.geneticProfile !== undefined
+          ? { geneticProfile: cleanGeneticProfile(input.geneticProfile) }
+          : {}),
         updatedAt: new Date(),
       })
       .where(and(eq(phenotypes.id, id), eq(phenotypes.userId, userId)));

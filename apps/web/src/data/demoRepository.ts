@@ -1,9 +1,11 @@
 import {
   buildLineageTree,
+  cleanGeneticProfile,
   computePhenotypeRollup,
   deriveStageMilestones,
   formatPhenoCode,
   formatTagCode,
+  resolveInheritedGeneticProfile,
   tagCodeSchema,
   type AdminCreateHouseholdInput,
   type AdminCreateUserInput,
@@ -27,8 +29,10 @@ import {
   type Cultivar,
   type DataRepository,
   type FeedPreset,
+  type GeneticProfile,
   type GrowRun,
   type HouseholdSummary,
+  type InheritedProfileLayer,
   type LineageTreeNode,
   type LoginInput,
   type PhenoEvaluation,
@@ -236,8 +240,28 @@ export class DemoRepository implements DataRepository {
       (a) => a.plantInstanceId === plant.id && a.unassignedAt === null,
     );
 
+    const ancestorProfiles: Array<GeneticProfile | null> = [];
+    const seen = new Set<string>([plant.id]);
+    let cursor = plant.parentInstanceId;
+    while (cursor && !seen.has(cursor)) {
+      seen.add(cursor);
+      const ancestor = this.state.plants.find((p) => p.id === cursor);
+      if (!ancestor) break;
+      ancestorProfiles.unshift(ancestor.geneticProfile ?? null);
+      cursor = ancestor.parentInstanceId;
+    }
+
+    const layers: InheritedProfileLayer[] = [
+      { source: 'cultivar', profile: cultivar?.geneticProfile ?? null },
+      { source: 'phenotype', profile: pheno?.geneticProfile ?? null },
+      ...ancestorProfiles.map((p): InheritedProfileLayer => ({ source: 'ancestor', profile: p })),
+      { source: 'plant', profile: plant.geneticProfile ?? null },
+    ];
+    const resolved = resolveInheritedGeneticProfile(layers);
+
     return {
       ...plant,
+      geneticProfile: plant.geneticProfile ?? null,
       cultivarId: cultivar?.id ?? '',
       cultivarName: cultivar?.name ?? 'Unknown Cultivar',
       phenotypeCode: pheno?.code ?? 'N/A',
@@ -247,6 +271,8 @@ export class DemoRepository implements DataRepository {
       spaceName: space?.name ?? 'Unknown Space',
       runName: run?.name ?? null,
       activeTagCode: activeAssignment?.tagCode ?? null,
+      effectiveGeneticProfile: resolved.effective,
+      geneticProfileSources: resolved.sources,
     };
   }
 
@@ -599,6 +625,7 @@ export class DemoRepository implements DataRepository {
       breeder: input.breeder ?? null,
       lineageNotes: input.lineageNotes ?? null,
       notes: input.notes ?? null,
+      geneticProfile: cleanGeneticProfile(input.geneticProfile),
       createdAt: now,
       updatedAt: now,
     };
@@ -610,7 +637,12 @@ export class DemoRepository implements DataRepository {
   async updateCultivar(id: string, input: UpdateCultivarInput): Promise<Cultivar> {
     const cultivar = this.state.cultivars.find((c) => c.id === id);
     if (!cultivar) throw new RepositoryError(404, 'NOT_FOUND', 'Cultivar not found');
-    Object.assign(cultivar, input, { updatedAt: new Date().toISOString() });
+    Object.assign(cultivar, input, {
+      ...(input.geneticProfile !== undefined
+        ? { geneticProfile: cleanGeneticProfile(input.geneticProfile) }
+        : {}),
+      updatedAt: new Date().toISOString(),
+    });
     this.persist();
     return { ...cultivar };
   }
@@ -646,6 +678,7 @@ export class DemoRepository implements DataRepository {
       code: input.code,
       verdict: input.verdict ?? 'evaluating',
       notes: input.notes ?? null,
+      geneticProfile: cleanGeneticProfile(input.geneticProfile),
       createdAt: now,
       updatedAt: now,
     };
@@ -698,7 +731,12 @@ export class DemoRepository implements DataRepository {
   async updatePhenotype(id: string, input: UpdatePhenotypeInput): Promise<Phenotype> {
     const pheno = this.state.phenotypes.find((p) => p.id === id);
     if (!pheno) throw new RepositoryError(404, 'NOT_FOUND', 'Phenotype not found');
-    Object.assign(pheno, input, { updatedAt: new Date().toISOString() });
+    Object.assign(pheno, input, {
+      ...(input.geneticProfile !== undefined
+        ? { geneticProfile: cleanGeneticProfile(input.geneticProfile) }
+        : {}),
+      updatedAt: new Date().toISOString(),
+    });
     this.persist();
     return { ...pheno };
   }
@@ -801,6 +839,7 @@ export class DemoRepository implements DataRepository {
       stage: input.stage ?? 'germination',
       status: input.status ?? 'active',
       notes: input.notes ?? null,
+      geneticProfile: cleanGeneticProfile(input.geneticProfile),
       startedAt: input.startedAt ?? now,
       rootedAt: input.rootedAt ?? null,
       flippedAt: input.flippedAt ?? null,
@@ -831,7 +870,12 @@ export class DemoRepository implements DataRepository {
         ? deriveStageMilestones(plant, input.stage, now)
         : {};
 
-    Object.assign(plant, milestones, input, { updatedAt: now });
+    Object.assign(plant, milestones, input, {
+      ...(input.geneticProfile !== undefined
+        ? { geneticProfile: cleanGeneticProfile(input.geneticProfile) }
+        : {}),
+      updatedAt: now,
+    });
     if ((plant.status === 'culled' || plant.status === 'archived') && !plant.endedAt) {
       plant.endedAt = now;
     }

@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import {
   eventTypeSchema,
+  geneticLeanSchema,
+  geneticProfileSourceSchema,
   originTypeSchema,
   phenoVerdictSchema,
   plantRoleSchema,
@@ -8,6 +10,8 @@ import {
   plantStageSchema,
   plantStatusSchema,
   runStatusSchema,
+  seedTypeSchema,
+  traitLevelSchema,
   userRoleSchema,
 } from './enums.js';
 
@@ -203,12 +207,30 @@ export type UpdateGrowRunInput = z.infer<typeof updateGrowRunSchema>;
 
 // --- Cultivars & Phenotypes ---
 
+export const geneticProfileSchema = z.object({
+  seedType: seedTypeSchema.nullable().optional(),
+  geneticLean: geneticLeanSchema.nullable().optional(),
+  floweringDaysMin: z.number().int().min(1).max(365).nullable().optional(),
+  floweringDaysMax: z.number().int().min(1).max(365).nullable().optional(),
+  vegDaysTarget: z.number().int().min(1).max(365).nullable().optional(),
+  rootingDaysTarget: z.number().int().min(1).max(120).nullable().optional(),
+  stretchLevel: traitLevelSchema.nullable().optional(),
+  yieldPotential: traitLevelSchema.nullable().optional(),
+  expectedYieldText: z.string().trim().max(80).nullable().optional(),
+  thcRange: z.string().trim().max(40).nullable().optional(),
+  cbdRange: z.string().trim().max(40).nullable().optional(),
+  expectedAromas: z.array(z.string().trim().min(1).max(40)).max(20).nullable().optional(),
+  breederUrl: z.string().trim().max(500).nullable().optional(),
+});
+export type GeneticProfile = z.infer<typeof geneticProfileSchema>;
+
 export const cultivarSchema = z.object({
   id: entityIdSchema,
   name: z.string().trim().min(1).max(120),
   breeder: z.string().max(120).nullable(),
   lineageNotes: z.string().max(1000).nullable(),
   notes: z.string().max(2000).nullable(),
+  geneticProfile: geneticProfileSchema.nullable().optional(),
   createdAt: isoDatetimeSchema,
   updatedAt: isoDatetimeSchema,
 });
@@ -219,6 +241,7 @@ export const createCultivarSchema = z.object({
   breeder: z.string().trim().max(120).nullable().optional(),
   lineageNotes: z.string().trim().max(1000).nullable().optional(),
   notes: z.string().trim().max(2000).nullable().optional(),
+  geneticProfile: geneticProfileSchema.nullable().optional(),
 });
 export type CreateCultivarInput = z.infer<typeof createCultivarSchema>;
 
@@ -231,6 +254,7 @@ export const phenotypeSchema = z.object({
   code: z.string().trim().min(1).max(40),
   verdict: phenoVerdictSchema,
   notes: z.string().max(2000).nullable(),
+  geneticProfile: geneticProfileSchema.nullable().optional(),
   createdAt: isoDatetimeSchema,
   updatedAt: isoDatetimeSchema,
 });
@@ -241,6 +265,7 @@ export const createPhenotypeSchema = z.object({
   code: z.string().trim().min(1).max(40),
   verdict: phenoVerdictSchema.default('evaluating'),
   notes: z.string().trim().max(2000).nullable().optional(),
+  geneticProfile: geneticProfileSchema.nullable().optional(),
 });
 export type CreatePhenotypeInput = z.infer<typeof createPhenotypeSchema>;
 
@@ -259,6 +284,7 @@ export const updatePhenotypeSchema = z.object({
   code: z.string().trim().min(1).max(40).optional(),
   verdict: phenoVerdictSchema.optional(),
   notes: z.string().trim().max(2000).nullable().optional(),
+  geneticProfile: geneticProfileSchema.nullable().optional(),
 });
 export type UpdatePhenotypeInput = z.infer<typeof updatePhenotypeSchema>;
 
@@ -278,6 +304,7 @@ export const plantInstanceSchema = z.object({
   stage: plantStageSchema,
   status: plantStatusSchema,
   notes: z.string().max(4000).nullable(),
+  geneticProfile: geneticProfileSchema.nullable().optional(),
   startedAt: isoDatetimeSchema,
   rootedAt: isoDatetimeSchema.nullable(),
   flippedAt: isoDatetimeSchema.nullable(),
@@ -298,6 +325,8 @@ export const plantSummarySchema = plantInstanceSchema.extend({
   spaceName: z.string(),
   runName: z.string().nullable(),
   activeTagCode: z.string().nullable(),
+  effectiveGeneticProfile: geneticProfileSchema.nullable().optional(),
+  geneticProfileSources: z.record(z.string(), geneticProfileSourceSchema).optional(),
 });
 export type PlantSummary = z.infer<typeof plantSummarySchema>;
 
@@ -314,6 +343,7 @@ export const createPlantSchema = z.object({
   stage: plantStageSchema.default('germination'),
   status: plantStatusSchema.default('active'),
   notes: z.string().trim().max(4000).nullable().optional(),
+  geneticProfile: geneticProfileSchema.nullable().optional(),
   startedAt: isoDatetimeSchema.optional(),
   rootedAt: isoDatetimeSchema.nullable().optional(),
   flippedAt: isoDatetimeSchema.nullable().optional(),
@@ -331,6 +361,7 @@ export const updatePlantSchema = z.object({
   stage: plantStageSchema.optional(),
   status: plantStatusSchema.optional(),
   notes: z.string().trim().max(4000).nullable().optional(),
+  geneticProfile: geneticProfileSchema.nullable().optional(),
   startedAt: isoDatetimeSchema.optional(),
   rootedAt: isoDatetimeSchema.nullable().optional(),
   flippedAt: isoDatetimeSchema.nullable().optional(),

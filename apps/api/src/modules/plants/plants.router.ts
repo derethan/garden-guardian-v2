@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import {
   buildLineageTree,
+  cleanGeneticProfile,
   createPlantSchema,
   deriveStageMilestones,
   plantFilterSchema,
@@ -130,6 +131,7 @@ plantsRouter.post(
         stage: input.stage,
         status: input.status,
         notes: input.notes ?? null,
+        geneticProfile: cleanGeneticProfile(input.geneticProfile),
         startedAt: input.startedAt ? toDate(input.startedAt) : now,
         rootedAt: toDateNullable(input.rootedAt),
         flippedAt: toDateNullable(input.flippedAt),
@@ -255,6 +257,9 @@ plantsRouter.patch(
         ...(input.stage !== undefined ? { stage: input.stage } : {}),
         status: nextStatus,
         ...(input.notes !== undefined ? { notes: input.notes } : {}),
+        ...(input.geneticProfile !== undefined
+          ? { geneticProfile: cleanGeneticProfile(input.geneticProfile) }
+          : {}),
         ...(input.startedAt !== undefined ? { startedAt: toDate(input.startedAt) } : {}),
         rootedAt:
           input.rootedAt !== undefined

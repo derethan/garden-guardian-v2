@@ -1,6 +1,7 @@
-import type { PlantStage, PlantStatus } from './enums.js';
+import type { GeneticProfileSource, PlantStage, PlantStatus } from './enums.js';
 import type {
   Cultivar,
+  GeneticProfile,
   LineageTreeNode,
   PhenoEvaluation,
   Phenotype,
@@ -12,6 +13,98 @@ import type {
 
 const MS_PER_DAY = 86_400_000;
 const TAG_CODE_REGEX = /^[A-Za-z0-9_-]{2,32}$/;
+
+export const GENETIC_PROFILE_KEYS: ReadonlyArray<keyof GeneticProfile> = [
+  'seedType',
+  'geneticLean',
+  'floweringDaysMin',
+  'floweringDaysMax',
+  'vegDaysTarget',
+  'rootingDaysTarget',
+  'stretchLevel',
+  'yieldPotential',
+  'expectedYieldText',
+  'thcRange',
+  'cbdRange',
+  'expectedAromas',
+  'breederUrl',
+];
+
+/**
+ * Strips undefined/null/empty entries from a GeneticProfile so overrides only
+ * persist fields explicitly set at that level. Returns null if empty.
+ */
+export function cleanGeneticProfile(
+  profile?: GeneticProfile | null,
+): GeneticProfile | null {
+  if (!profile) return null;
+  const cleaned: GeneticProfile = {};
+  let hasAny = false;
+
+  for (const key of GENETIC_PROFILE_KEYS) {
+    const val = profile[key];
+    if (val === undefined || val === null) continue;
+    if (typeof val === 'string') {
+      const trimmed = val.trim();
+      if (!trimmed) continue;
+      (cleaned as Record<string, unknown>)[key] = trimmed;
+      hasAny = true;
+    } else if (Array.isArray(val)) {
+      const items = Array.from(
+        new Set(val.map((v) => v.trim()).filter((v) => v.length > 0)),
+      );
+      if (items.length === 0) continue;
+      (cleaned as Record<string, unknown>)[key] = items;
+      hasAny = true;
+    } else {
+      (cleaned as Record<string, unknown>)[key] = val;
+      hasAny = true;
+    }
+  }
+
+  return hasAny ? cleaned : null;
+}
+
+export interface InheritedProfileLayer {
+  source: GeneticProfileSource;
+  profile?: GeneticProfile | null;
+}
+
+export interface ResolvedGeneticProfile {
+  effective: GeneticProfile | null;
+  sources: Partial<Record<keyof GeneticProfile, GeneticProfileSource>>;
+}
+
+/**
+ * Resolves a plant's effective GeneticProfile by walking layers from broadest
+ * baseline to most specific override:
+ *   Cultivar (seed-pack baseline) -> Phenotype -> Ancestor plant(s) -> Current plant.
+ */
+export function resolveInheritedGeneticProfile(
+  layers: ReadonlyArray<InheritedProfileLayer>,
+): ResolvedGeneticProfile {
+  const effective: GeneticProfile = {};
+  const sources: Partial<Record<keyof GeneticProfile, GeneticProfileSource>> = {};
+  let hasAny = false;
+
+  for (const layer of layers) {
+    const cleaned = cleanGeneticProfile(layer.profile);
+    if (!cleaned) continue;
+    for (const key of GENETIC_PROFILE_KEYS) {
+      const val = cleaned[key];
+      if (val !== undefined && val !== null) {
+        (effective as Record<string, unknown>)[key] = val;
+        sources[key] = layer.source;
+        hasAny = true;
+      }
+    }
+  }
+
+  return {
+    effective: hasAny ? effective : null,
+    sources,
+  };
+}
 
 export function formatTagCode(prefix: string, num: number, padLength = 3): string {
   const cleanPrefix = prefix.trim().toUpperCase();

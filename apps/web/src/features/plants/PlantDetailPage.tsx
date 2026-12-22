@@ -24,8 +24,10 @@ import {
   PLANT_SEXES,
   PLANT_STAGES,
   PLANT_STATUSES,
+  cleanGeneticProfile,
   computeDaysToRoot,
   computeFloweringDays,
+  type GeneticProfile,
   type PlantEvent,
   type PlantRole,
   type PlantSex,
@@ -34,6 +36,11 @@ import {
 } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
 import { formatRelativeTime, toLocalDatetimeInputValue } from '../../lib/cn';
+import {
+  GeneticProfileEditor,
+  GeneticProfileSummary,
+  countSetProfileFields,
+} from '../../components/genetics/GeneticProfileEditor';
 import { GrowRunSelect } from '../../components/ui/GrowRunSelect';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import {
@@ -86,7 +93,12 @@ export function PlantDetailPage() {
   const [editSex, setEditSex] = useState<PlantSex>('unknown');
   const [editStatus, setEditStatus] = useState<PlantStatus>('active');
   const [editNotes, setEditNotes] = useState('');
+  const [editProfile, setEditProfile] = useState<GeneticProfile>({});
   const [editPlantError, setEditPlantError] = useState<string | undefined>();
+
+  // Quick Trait Overrides modal
+  const [traitsModalOpen, setTraitsModalOpen] = useState(false);
+  const [traitsDraft, setTraitsDraft] = useState<GeneticProfile>({});
 
   // Edit Event modal
   const [editingEvent, setEditingEvent] = useState<PlantEvent | null>(null);
@@ -200,8 +212,12 @@ export function PlantDetailPage() {
   });
 
   const quickPatchPlantMutation = useMutation({
-    mutationFn: (patch: { displayName?: string; status?: PlantStatus; role?: PlantRole }) =>
-      repository.updatePlant(plantId, patch),
+    mutationFn: (patch: {
+      displayName?: string;
+      status?: PlantStatus;
+      role?: PlantRole;
+      geneticProfile?: GeneticProfile | null;
+    }) => repository.updatePlant(plantId, patch),
     onSuccess: (_res, patch) => {
       queryClient.invalidateQueries({ queryKey: ['plant', plantId] });
       queryClient.invalidateQueries({ queryKey: ['plants'] });
@@ -209,6 +225,9 @@ export function PlantDetailPage() {
       if (patch.displayName) {
         setInlineRenaming(false);
         toast.success('Plant name updated');
+      } else if (patch.geneticProfile !== undefined) {
+        setTraitsModalOpen(false);
+        toast.success('Plant trait overrides saved');
       } else if (patch.status) {
         toast.success(`Status set to ${patch.status}`);
       } else if (patch.role) {
@@ -234,6 +253,7 @@ export function PlantDetailPage() {
         sex: editSex,
         status: editStatus,
         notes: editNotes.trim() || null,
+        geneticProfile: cleanGeneticProfile(editProfile),
       }),
     onSuccess: () => {
       setEditPlantOpen(false);
@@ -319,6 +339,7 @@ export function PlantDetailPage() {
     setEditSex(plant.sex);
     setEditStatus(plant.status);
     setEditNotes(plant.notes ?? '');
+    setEditProfile(plant.geneticProfile ? { ...plant.geneticProfile } : {});
     setEditPlantError(undefined);
     setEditPlantOpen(true);
   }
@@ -641,6 +662,52 @@ export function PlantDetailPage() {
             </div>
           </div>
         </div>
+
+        {/* Inherited Breeder Baseline & Plant-Level Trait Overrides */}
+        <div className="space-y-2 border-t border-border-subtle pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-fg">
+              <span>Genetic Baseline &amp; Targets</span>
+              {countSetProfileFields(plant.geneticProfile) > 0 ? (
+                <Badge tone="emerald">
+                  {countSetProfileFields(plant.geneticProfile)} plant{' '}
+                  {countSetProfileFields(plant.geneticProfile) === 1 ? 'override' : 'overrides'}
+                </Badge>
+              ) : null}
+            </div>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="min-h-7 px-2 text-[11px]"
+              onClick={() => {
+                setTraitsDraft(plant.geneticProfile ? { ...plant.geneticProfile } : {});
+                setTraitsModalOpen(true);
+              }}
+            >
+              <Pencil className="h-3 w-3" />
+              {countSetProfileFields(plant.geneticProfile) > 0
+                ? 'Edit Overrides'
+                : 'Override Traits'}
+            </Button>
+          </div>
+          {plant.effectiveGeneticProfile ? (
+            <GeneticProfileSummary
+              profile={plant.effectiveGeneticProfile}
+              sources={plant.geneticProfileSources}
+            />
+          ) : (
+            <p className="text-xs text-fg-muted">
+              No breeder baseline set on{' '}
+              <Link
+                to={`/manage?tab=cultivars&focus=${encodeURIComponent(plant.cultivarId)}`}
+                className="text-brand-text hover:underline"
+              >
+                {plant.cultivarName}
+              </Link>{' '}
+              yet. Add seed-pack specs on the cultivar or override traits directly on this plant.
+            </p>
+          )}
+        </div>
       </Card>
 
       {/* Section Tabs */}
@@ -837,9 +904,51 @@ export function PlantDetailPage() {
           <FormField label="Notes">
             <Textarea rows={3} value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
           </FormField>
+          <GeneticProfileEditor
+            key={`edit-plant-profile-${plant.id}-${editPlantOpen}`}
+            mode="override"
+            value={editProfile}
+            onChange={setEditProfile}
+            inherited={plant.effectiveGeneticProfile}
+          />
           <Button type="submit" className="w-full" disabled={updatePlantMutation.isPending}>
             Save Plant Changes
           </Button>
+        </form>
+      </ModalDialog>
+
+      {/* Quick Plant Trait Overrides Modal */}
+      <ModalDialog
+        open={traitsModalOpen}
+        onClose={() => setTraitsModalOpen(false)}
+        title={`Trait Overrides — ${plant.displayName}`}
+        subtitle="Overrides inherit down to any clones taken from this plant"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            quickPatchPlantMutation.mutate({
+              geneticProfile: cleanGeneticProfile(traitsDraft),
+            });
+          }}
+          className="space-y-4"
+        >
+          <GeneticProfileEditor
+            key={`quick-traits-${plant.id}-${traitsModalOpen}`}
+            mode="override"
+            defaultOpen
+            value={traitsDraft}
+            onChange={setTraitsDraft}
+            inherited={plant.effectiveGeneticProfile}
+          />
+          <div className="flex justify-end gap-2 border-t border-border-subtle pt-3">
+            <Button variant="ghost" onClick={() => setTraitsModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={quickPatchPlantMutation.isPending}>
+              Save Overrides
+            </Button>
+          </div>
         </form>
       </ModalDialog>
 

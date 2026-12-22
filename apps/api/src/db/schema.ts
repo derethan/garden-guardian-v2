@@ -13,7 +13,7 @@ import {
   uniqueIndex,
   varchar,
 } from 'drizzle-orm/mysql-core';
-import type { FeedPresetSnapshot } from '@gg/shared';
+import type { FeedPresetSnapshot, GeneticProfile } from '@gg/shared';
 
 export const users = mysqlTable(
   'users',
@@ -150,6 +150,7 @@ export const cultivars = mysqlTable(
     breeder: varchar('breeder', { length: 120 }),
     lineageNotes: text('lineage_notes'),
     notes: text('notes'),
+    geneticProfile: json('genetic_profile').$type<GeneticProfile | null>(),
     createdAt: datetime('created_at', { fsp: 3 }).notNull(),
     updatedAt: datetime('updated_at', { fsp: 3 }).notNull(),
   },
@@ -169,6 +170,7 @@ export const phenotypes = mysqlTable(
     code: varchar('code', { length: 40 }).notNull(),
     verdict: varchar('verdict', { length: 20 }).notNull().default('evaluating'),
     notes: text('notes'),
+    geneticProfile: json('genetic_profile').$type<GeneticProfile | null>(),
     createdAt: datetime('created_at', { fsp: 3 }).notNull(),
     updatedAt: datetime('updated_at', { fsp: 3 }).notNull(),
   },
@@ -203,6 +205,7 @@ export const plantInstances = mysqlTable(
     stage: varchar('stage', { length: 20 }).notNull().default('germination'),
     status: varchar('status', { length: 20 }).notNull().default('active'),
     notes: text('notes'),
+    geneticProfile: json('genetic_profile').$type<GeneticProfile | null>(),
     startedAt: datetime('started_at', { fsp: 3 }).notNull(),
     rootedAt: datetime('rooted_at', { fsp: 3 }),
     flippedAt: datetime('flipped_at', { fsp: 3 }),

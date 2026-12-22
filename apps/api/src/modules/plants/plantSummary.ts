@@ -1,13 +1,16 @@
 import { and, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
-import type {
-  OriginType,
-  PhenoVerdict,
-  PlantFilter,
-  PlantRole,
-  PlantSex,
-  PlantStage,
-  PlantStatus,
-  PlantSummary,
+import {
+  resolveInheritedGeneticProfile,
+  type GeneticProfile,
+  type InheritedProfileLayer,
+  type OriginType,
+  type PhenoVerdict,
+  type PlantFilter,
+  type PlantRole,
+  type PlantSex,
+  type PlantStage,
+  type PlantStatus,
+  type PlantSummary,
 } from '@gg/shared';
 import type { AppDb } from '../../db/index.js';
 import {
@@ -79,37 +82,84 @@ export async function fetchPlantSummaries(
     tagByPlantId.set(t.plantInstanceId, t.tagCode);
   }
 
-  let summaries: PlantSummary[] = rows.map(({ plant, phenotype, cultivar, zone, space, run }) => ({
-    id: plant.id,
-    phenotypeId: plant.phenotypeId,
-    zoneId: plant.zoneId,
-    runId: plant.runId,
-    parentInstanceId: plant.parentInstanceId,
-    displayName: plant.displayName,
-    originType: plant.originType as OriginType,
-    generation: plant.generation,
-    sex: plant.sex as PlantSex,
-    role: plant.role as PlantRole,
-    stage: plant.stage as PlantStage,
-    status: plant.status as PlantStatus,
-    notes: plant.notes,
-    startedAt: toIso(plant.startedAt),
-    rootedAt: toIsoNullable(plant.rootedAt),
-    flippedAt: toIsoNullable(plant.flippedAt),
-    harvestedAt: toIsoNullable(plant.harvestedAt),
-    endedAt: toIsoNullable(plant.endedAt),
-    createdAt: toIso(plant.createdAt),
-    updatedAt: toIso(plant.updatedAt),
-    cultivarId: cultivar.id,
-    cultivarName: cultivar.name,
-    phenotypeCode: phenotype.code,
-    phenotypeVerdict: phenotype.verdict as PhenoVerdict,
-    zoneName: zone.name,
-    spaceId: space.id,
-    spaceName: space.name,
-    runName: run?.name ?? null,
-    activeTagCode: tagByPlantId.get(plant.id) ?? null,
-  }));
+  // Load lightweight parent links for ancestor geneticProfile inheritance when any plant has a parent
+  const needsAncestors = rows.some((r) => r.plant.parentInstanceId !== null);
+  const ancestorMap = new Map<
+    string,
+    { parentInstanceId: string | null; geneticProfile: GeneticProfile | null }
+  >();
+  if (needsAncestors) {
+    const allUserPlants = await db
+      .select({
+        id: plantInstances.id,
+        parentInstanceId: plantInstances.parentInstanceId,
+        geneticProfile: plantInstances.geneticProfile,
+      })
+      .from(plantInstances)
+      .where(eq(plantInstances.userId, userId));
+    for (const p of allUserPlants) {
+      ancestorMap.set(p.id, {
+        parentInstanceId: p.parentInstanceId,
+        geneticProfile: p.geneticProfile ?? null,
+      });
+    }
+  }
+
+  let summaries: PlantSummary[] = rows.map(({ plant, phenotype, cultivar, zone, space, run }) => {
+    const ancestorProfiles: Array<GeneticProfile | null> = [];
+    const seen = new Set<string>([plant.id]);
+    let cursor = plant.parentInstanceId;
+    while (cursor && !seen.has(cursor)) {
+      seen.add(cursor);
+      const ancestor = ancestorMap.get(cursor);
+      if (!ancestor) break;
+      ancestorProfiles.unshift(ancestor.geneticProfile);
+      cursor = ancestor.parentInstanceId;
+    }
+
+    const layers: InheritedProfileLayer[] = [
+      { source: 'cultivar', profile: cultivar.geneticProfile ?? null },
+      { source: 'phenotype', profile: phenotype.geneticProfile ?? null },
+      ...ancestorProfiles.map((p): InheritedProfileLayer => ({ source: 'ancestor', profile: p })),
+      { source: 'plant', profile: plant.geneticProfile ?? null },
+    ];
+    const resolved = resolveInheritedGeneticProfile(layers);
+
+    return {
+      id: plant.id,
+      phenotypeId: plant.phenotypeId,
+      zoneId: plant.zoneId,
+      runId: plant.runId,
+      parentInstanceId: plant.parentInstanceId,
+      displayName: plant.displayName,
+      originType: plant.originType as OriginType,
+      generation: plant.generation,
+      sex: plant.sex as PlantSex,
+      role: plant.role as PlantRole,
+      stage: plant.stage as PlantStage,
+      status: plant.status as PlantStatus,
+      notes: plant.notes,
+      geneticProfile: plant.geneticProfile ?? null,
+      startedAt: toIso(plant.startedAt),
+      rootedAt: toIsoNullable(plant.rootedAt),
+      flippedAt: toIsoNullable(plant.flippedAt),
+      harvestedAt: toIsoNullable(plant.harvestedAt),
+      endedAt: toIsoNullable(plant.endedAt),
+      createdAt: toIso(plant.createdAt),
+      updatedAt: toIso(plant.updatedAt),
+      cultivarId: cultivar.id,
+      cultivarName: cultivar.name,
+      phenotypeCode: phenotype.code,
+      phenotypeVerdict: phenotype.verdict as PhenoVerdict,
+      zoneName: zone.name,
+      spaceId: space.id,
+      spaceName: space.name,
+      runName: run?.name ?? null,
+      activeTagCode: tagByPlantId.get(plant.id) ?? null,
+      effectiveGeneticProfile: resolved.effective,
+      geneticProfileSources: resolved.sources,
+    };
+  });
 
   if (filter.search) {
     const q = filter.search.toLowerCase();

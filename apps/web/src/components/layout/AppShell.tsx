@@ -224,8 +224,8 @@ export function AppShell() {
             <MenuLink
               to="/manage"
               icon={<Dna className="h-4 w-4 text-brand-text" />}
-              label="Genetics & Runs"
-              description="Manage cultivars, phenotypes, and grow runs"
+              label="Genetics Vault"
+              description="Cultivars, phenotypes, seed packs, and grow runs"
               onClick={() => setMenuOpen(false)}
             />
             <MenuLink

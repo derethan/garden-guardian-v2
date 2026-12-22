@@ -67,6 +67,28 @@ export const HOUSEHOLD_ROLES = ['owner', 'member'] as const;
 export type HouseholdRole = (typeof HOUSEHOLD_ROLES)[number];
 export const householdRoleSchema = z.enum(HOUSEHOLD_ROLES);
 
+export const SEED_TYPES = ['feminized', 'regular', 'autoflower', 'clone_only'] as const;
+export type SeedType = (typeof SEED_TYPES)[number];
+export const seedTypeSchema = z.enum(SEED_TYPES);
+
+export const GENETIC_LEANS = [
+  'indica',
+  'indica_dominant',
+  'hybrid',
+  'sativa_dominant',
+  'sativa',
+] as const;
+export type GeneticLean = (typeof GENETIC_LEANS)[number];
+export const geneticLeanSchema = z.enum(GENETIC_LEANS);
+
+export const TRAIT_LEVELS = ['low', 'medium', 'high'] as const;
+export type TraitLevel = (typeof TRAIT_LEVELS)[number];
+export const traitLevelSchema = z.enum(TRAIT_LEVELS);
+
+export const GENETIC_PROFILE_SOURCES = ['cultivar', 'phenotype', 'ancestor', 'plant'] as const;
+export type GeneticProfileSource = (typeof GENETIC_PROFILE_SOURCES)[number];
+export const geneticProfileSourceSchema = z.enum(GENETIC_PROFILE_SOURCES);
+
 export const DEFAULT_AROMA_TAGS = [
   'Citrus',
   'Pine',

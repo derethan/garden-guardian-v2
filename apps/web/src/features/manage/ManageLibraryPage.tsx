@@ -6,17 +6,25 @@ import { toast } from 'sonner';
 import {
   PHENO_VERDICTS,
   RUN_STATUSES,
+  cleanGeneticProfile,
   formatPhenoCode,
+  resolveInheritedGeneticProfile,
   suggestNextPhenoCode,
   suggestNextPhenoNumber,
   suggestPhenoPrefix,
   type Cultivar,
+  type GeneticProfile,
   type GrowRun,
   type PhenoVerdict,
   type Phenotype,
   type RunStatus,
 } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
+import {
+  GeneticProfileEditor,
+  GeneticProfileSummary,
+  countSetProfileFields,
+} from '../../components/genetics/GeneticProfileEditor';
 import { ModalDialog } from '../../components/ui/ModalDialog';
 import {
   Badge,
@@ -88,6 +96,7 @@ export function ManageLibraryPage() {
   const [cBreeder, setCBreeder] = useState('');
   const [cLineage, setCLineage] = useState('');
   const [cNotes, setCNotes] = useState('');
+  const [cProfile, setCProfile] = useState<GeneticProfile>({});
 
   // Phenotype modal state
   const [phenoModal, setPhenoModal] = useState<{ open: boolean; editing: Phenotype | null }>({
@@ -103,6 +112,7 @@ export function ManageLibraryPage() {
   const [pBatchCount, setPBatchCount] = useState('10');
   const [pVerdict, setPVerdict] = useState<PhenoVerdict>('evaluating');
   const [pNotes, setPNotes] = useState('');
+  const [pProfile, setPProfile] = useState<GeneticProfile>({});
 
   // Grow Run modal state
   const [runModal, setRunModal] = useState<{ open: boolean; editing: GrowRun | null }>({
@@ -137,6 +147,7 @@ export function ManageLibraryPage() {
     setCBreeder(source?.breeder ?? '');
     setCLineage(source?.lineageNotes ?? '');
     setCNotes(source?.notes ?? '');
+    setCProfile(source?.geneticProfile ? { ...source.geneticProfile } : {});
     setFormErrors({});
     setCultivarModal({ open: true, editing });
   }
@@ -149,6 +160,7 @@ export function ManageLibraryPage() {
       setCBreeder('');
       setCLineage('');
       setCNotes('');
+      setCProfile({});
       return;
     }
     const source = cultivars.find((c) => c.id === templateId);
@@ -157,6 +169,7 @@ export function ManageLibraryPage() {
     setCBreeder(source.breeder ?? '');
     setCLineage(source.lineageNotes ?? '');
     setCNotes(source.notes ?? '');
+    setCProfile(source.geneticProfile ? { ...source.geneticProfile } : {});
   }
 
   function openPheno(
@@ -186,14 +199,17 @@ export function ManageLibraryPage() {
       setPCode(editing.code);
       setPVerdict(editing.verdict);
       setPNotes(editing.notes ?? '');
+      setPProfile(editing.geneticProfile ? { ...editing.geneticProfile } : {});
     } else if (basedOn) {
       setPCode(suggestNextPhenoCode(basedOn.code, existingCodes));
       setPVerdict(basedOn.verdict);
       setPNotes(basedOn.notes ?? '');
+      setPProfile(basedOn.geneticProfile ? { ...basedOn.geneticProfile } : {});
     } else {
       setPCode(targetCultivarId ? formatPhenoCode(suggestedPrefix, suggestedStart, 2) : '');
       setPVerdict('evaluating');
       setPNotes('');
+      setPProfile({});
     }
 
     setFormErrors({});
@@ -279,6 +295,7 @@ export function ManageLibraryPage() {
         breeder: cBreeder.trim() || null,
         lineageNotes: cLineage.trim() || null,
         notes: cNotes.trim() || null,
+        geneticProfile: cleanGeneticProfile(cProfile),
       };
       return cultivarModal.editing
         ? repository.updateCultivar(cultivarModal.editing.id, payload)
@@ -287,6 +304,8 @@ export function ManageLibraryPage() {
     onSuccess: () => {
       setCultivarModal({ open: false, editing: null });
       queryClient.invalidateQueries({ queryKey: ['cultivars'] });
+      queryClient.invalidateQueries({ queryKey: ['plants'] });
+      queryClient.invalidateQueries({ queryKey: ['plant'] });
       queryClient.invalidateQueries({ queryKey: ['phenoComparison'] });
       toast.success('Cultivar saved');
     },
@@ -310,6 +329,7 @@ export function ManageLibraryPage() {
           code: pCode.trim(),
           verdict: pVerdict,
           notes: pNotes.trim() || null,
+          geneticProfile: cleanGeneticProfile(pProfile),
         });
       }
       if (pMode === 'batch') {
@@ -328,11 +348,14 @@ export function ManageLibraryPage() {
         code: pCode.trim(),
         verdict: pVerdict,
         notes: pNotes.trim() || null,
+        geneticProfile: cleanGeneticProfile(pProfile),
       });
     },
     onSuccess: (result) => {
       setPhenoModal({ open: false, editing: null });
       queryClient.invalidateQueries({ queryKey: ['phenotypes'] });
+      queryClient.invalidateQueries({ queryKey: ['plants'] });
+      queryClient.invalidateQueries({ queryKey: ['plant'] });
       queryClient.invalidateQueries({ queryKey: ['phenoComparison'] });
       if (Array.isArray(result)) {
         toast.success(`Created ${result.length} phenotype${result.length === 1 ? '' : 's'}`);
@@ -384,14 +407,78 @@ export function ManageLibraryPage() {
 
   const selectedPhenoCultivar = cultivars.find((c) => c.id === effectivePhenoCultivarId);
 
+  const tabMeta: Record<
+    TabKey,
+    { subtitle: string; sectionTitle: string; countLabel: string; newLabel: string }
+  > = {
+    cultivars: {
+      subtitle: 'Catalog your strains, breeders, and parent lineage notes.',
+      sectionTitle: 'Cultivars & Strains',
+      countLabel: `${cultivars.length} ${cultivars.length === 1 ? 'strain' : 'strains'}`,
+      newLabel: 'New Cultivar',
+    },
+    phenotypes: {
+      subtitle: 'Track individual seed expressions, keeper verdicts, and batch seed packs.',
+      sectionTitle: 'Phenotypes',
+      countLabel: `${phenotypes.length} ${phenotypes.length === 1 ? 'phenotype' : 'phenotypes'}`,
+      newLabel: 'New Phenotype',
+    },
+    runs: {
+      subtitle: 'Organize plants into seasonal harvest cycles for side-by-side comparison.',
+      sectionTitle: 'Grow Runs',
+      countLabel: `${runs.length} ${runs.length === 1 ? 'run' : 'runs'}`,
+      newLabel: 'New Grow Run',
+    },
+  };
+  const currentMeta = tabMeta[tab];
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-fg">Genetics &amp; Runs Library</h1>
-          <p className="text-xs text-fg-muted">
-            Full Create, Edit, and Delete management for Cultivars, Phenotypes, and Grow Runs
-          </p>
+      {/* Page Title & Dynamic Context Subtitle */}
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-fg">Genetics Vault</h1>
+        <p className="text-xs text-fg-muted">{currentMeta.subtitle}</p>
+      </div>
+
+      {/* 3 Section Toggles */}
+      <div role="tablist" aria-label="Genetics Vault sections" className="grid grid-cols-3 gap-2">
+        <Button
+          size="sm"
+          role="tab"
+          aria-selected={tab === 'cultivars'}
+          variant={tab === 'cultivars' ? 'primary' : 'secondary'}
+          onClick={() => setTab('cultivars')}
+        >
+          <Dna className="h-4 w-4" />
+          Cultivars ({cultivars.length})
+        </Button>
+        <Button
+          size="sm"
+          role="tab"
+          aria-selected={tab === 'phenotypes'}
+          variant={tab === 'phenotypes' ? 'primary' : 'secondary'}
+          onClick={() => setTab('phenotypes')}
+        >
+          <Sparkles className="h-4 w-4" />
+          Phenotypes ({phenotypes.length})
+        </Button>
+        <Button
+          size="sm"
+          role="tab"
+          aria-selected={tab === 'runs'}
+          variant={tab === 'runs' ? 'primary' : 'secondary'}
+          onClick={() => setTab('runs')}
+        >
+          <Calendar className="h-4 w-4" />
+          Grow Runs ({runs.length})
+        </Button>
+      </div>
+
+      {/* Section-Specific Action Bar directly above listed items */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-4">
+        <div className="flex items-baseline gap-2">
+          <h2 className="text-sm font-semibold text-fg">{currentMeta.sectionTitle}</h2>
+          <span className="text-xs text-fg-muted">{currentMeta.countLabel}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {tab === 'phenotypes' && cultivars.length > 0 ? (
@@ -413,36 +500,9 @@ export function ManageLibraryPage() {
             }}
           >
             <Plus className="h-4 w-4" />
-            New {tab === 'cultivars' ? 'Cultivar' : tab === 'phenotypes' ? 'Phenotype' : 'Grow Run'}
+            {currentMeta.newLabel}
           </Button>
         </div>
-      </div>
-
-      <div className="grid grid-cols-3 gap-2">
-        <Button
-          size="sm"
-          variant={tab === 'cultivars' ? 'primary' : 'secondary'}
-          onClick={() => setTab('cultivars')}
-        >
-          <Dna className="h-4 w-4" />
-          Cultivars ({cultivars.length})
-        </Button>
-        <Button
-          size="sm"
-          variant={tab === 'phenotypes' ? 'primary' : 'secondary'}
-          onClick={() => setTab('phenotypes')}
-        >
-          <Sparkles className="h-4 w-4" />
-          Phenotypes ({phenotypes.length})
-        </Button>
-        <Button
-          size="sm"
-          variant={tab === 'runs' ? 'primary' : 'secondary'}
-          onClick={() => setTab('runs')}
-        >
-          <Calendar className="h-4 w-4" />
-          Grow Runs ({runs.length})
-        </Button>
       </div>
 
       {tab === 'cultivars' ? (
@@ -502,6 +562,11 @@ export function ManageLibraryPage() {
                   </div>
                   {c.lineageNotes ? <p className="text-xs text-fg-muted">{c.lineageNotes}</p> : null}
                   {c.notes ? <p className="text-xs text-fg-muted/80">{c.notes}</p> : null}
+                  {c.geneticProfile ? (
+                    <div className="pt-1.5">
+                      <GeneticProfileSummary profile={c.geneticProfile} compact />
+                    </div>
+                  ) : null}
                 </div>
                 <div className="flex items-center justify-between gap-2 pt-1">
                   <span className="text-[11px] text-fg-muted">
@@ -527,6 +592,11 @@ export function ManageLibraryPage() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {phenotypes.map((p) => {
             const cult = cultivars.find((c) => c.id === p.cultivarId);
+            const overrideCount = countSetProfileFields(p.geneticProfile);
+            const resolved = resolveInheritedGeneticProfile([
+              { source: 'cultivar', profile: cult?.geneticProfile ?? null },
+              { source: 'phenotype', profile: p.geneticProfile ?? null },
+            ]);
             return (
               <Card
                 key={p.id}
@@ -535,13 +605,27 @@ export function ManageLibraryPage() {
                   focusId === p.id ? 'border-brand ring-2 ring-brand/40' : ''
                 }`}
               >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
+                <div className="min-w-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-base font-bold text-fg">{p.code}</span>
                     <Badge tone={verdictTone(p.verdict)}>{p.verdict}</Badge>
+                    {overrideCount > 0 ? (
+                      <Badge tone="emerald">
+                        {overrideCount} {overrideCount === 1 ? 'override' : 'overrides'}
+                      </Badge>
+                    ) : null}
                   </div>
                   <div className="text-xs text-brand-text">{cult?.name ?? 'Unknown Cultivar'}</div>
                   {p.notes ? <p className="text-xs text-fg-muted">{p.notes}</p> : null}
+                  {resolved.effective ? (
+                    <div className="pt-0.5">
+                      <GeneticProfileSummary
+                        profile={resolved.effective}
+                        sources={resolved.sources}
+                        compact
+                      />
+                    </div>
+                  ) : null}
                 </div>
                 <div className="flex gap-1">
                   <Button
@@ -713,6 +797,12 @@ export function ManageLibraryPage() {
               onChange={(e) => setCNotes(e.target.value)}
             />
           </FormField>
+          <GeneticProfileEditor
+            key={`cultivar-${cultivarModal.editing?.id ?? 'new'}-${cTemplateId}`}
+            mode="baseline"
+            value={cProfile}
+            onChange={setCProfile}
+          />
           <Button type="submit" className="w-full" disabled={saveCultivar.isPending}>
             Save Cultivar
           </Button>
@@ -1047,6 +1137,16 @@ export function ManageLibraryPage() {
               }
             />
           </FormField>
+
+          {phenoModal.editing || pMode === 'single' ? (
+            <GeneticProfileEditor
+              key={`pheno-${phenoModal.editing?.id ?? 'new'}-${effectivePhenoCultivarId}`}
+              mode="override"
+              value={pProfile}
+              onChange={setPProfile}
+              inherited={selectedPhenoCultivar?.geneticProfile}
+            />
+          ) : null}
 
           <Button type="submit" className="w-full" disabled={savePheno.isPending}>
             {phenoModal.editing
