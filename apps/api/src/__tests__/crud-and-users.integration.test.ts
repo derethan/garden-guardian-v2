@@ -97,6 +97,52 @@ describe('Full CRUD, 409 Safe-Delete Guards, Account Self-Service & Admin/Househ
       })
     ).body;
 
+    // Reassign plant to another phenotype/strain and verify 404 on unknown phenotype
+    const secondCultivar = (
+      await agent
+        .post('/api/cultivars')
+        .set('X-GG-Request', '1')
+        .send({ name: 'Reassigned Strain' })
+    ).body;
+    const secondPheno = (
+      await agent
+        .post('/api/phenotypes')
+        .set('X-GG-Request', '1')
+        .send({ cultivarId: secondCultivar.id, code: 'RS-01' })
+    ).body;
+
+    const reassignRes = await agent
+      .patch(`/api/plants/${plant.id}`)
+      .set('X-GG-Request', '1')
+      .send({ phenotypeId: secondPheno.id });
+    expect(reassignRes.status).toBe(200);
+    expect(reassignRes.body.phenotypeId).toBe(secondPheno.id);
+    expect(reassignRes.body.phenotypeCode).toBe('RS-01');
+    expect(reassignRes.body.cultivarId).toBe(secondCultivar.id);
+    expect(reassignRes.body.cultivarName).toBe('Reassigned Strain');
+
+    const badPhenoRes = await agent
+      .patch(`/api/plants/${plant.id}`)
+      .set('X-GG-Request', '1')
+      .send({ phenotypeId: '00000000-0000-0000-0000-000000000000' });
+    expect(badPhenoRes.status).toBe(404);
+
+    // Reassign back and clean up temporary cultivar/phenotype
+    expect(
+      (
+        await agent
+          .patch(`/api/plants/${plant.id}`)
+          .set('X-GG-Request', '1')
+          .send({ phenotypeId: pheno.id })
+      ).status,
+    ).toBe(200);
+    expect(
+      (await agent.delete(`/api/phenotypes/${secondPheno.id}`).set('X-GG-Request', '1')).status,
+    ).toBe(204);
+    expect(
+      (await agent.delete(`/api/cultivars/${secondCultivar.id}`).set('X-GG-Request', '1')).status,
+    ).toBe(204);
+
     // 409 guards while linked
     expect((await agent.delete(`/api/spaces/${space.id}`).set('X-GG-Request', '1')).status).toBe(409);
     expect((await agent.delete(`/api/zones/${zone.id}`).set('X-GG-Request', '1')).status).toBe(409);

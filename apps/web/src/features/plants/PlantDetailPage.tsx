@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -30,6 +30,9 @@ import {
   cleanGeneticProfile,
   computeDaysToRoot,
   computeFloweringDays,
+  formatPhenoCode,
+  suggestNextPhenoNumber,
+  suggestPhenoPrefix,
   type EventType,
   type GeneticProfile,
   type PlantEvent,
@@ -77,6 +80,8 @@ import { PlantCycleDiagram } from './PlantCycleDiagram';
 
 type DetailTab = 'timeline' | 'evaluation' | 'lineage';
 
+const NEW_OPTION = '__new__';
+
 export function PlantDetailPage() {
   const { plantId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -100,6 +105,10 @@ export function PlantDetailPage() {
   const [inlineRenaming, setInlineRenaming] = useState(false);
   const [inlineName, setInlineName] = useState('');
   const [editName, setEditName] = useState('');
+  const [editCultivarId, setEditCultivarId] = useState('');
+  const [editPhenotypeId, setEditPhenotypeId] = useState('');
+  const [editNewCultivarName, setEditNewCultivarName] = useState('');
+  const [editNewPhenoCode, setEditNewPhenoCode] = useState('');
   const [editZoneId, setEditZoneId] = useState('');
   const [editRunId, setEditRunId] = useState('');
   const [editStage, setEditStage] = useState<PlantStage>('veg');
@@ -154,6 +163,16 @@ export function PlantDetailPage() {
   const { data: runs = [] } = useQuery({
     queryKey: ['growRuns', mode],
     queryFn: () => repository.listGrowRuns(),
+  });
+  const { data: cultivars = [] } = useQuery({
+    queryKey: ['cultivars', mode],
+    queryFn: () => repository.listCultivars(),
+    enabled: editPlantOpen,
+  });
+  const { data: phenotypes = [] } = useQuery({
+    queryKey: ['phenotypes', mode],
+    queryFn: () => repository.listPhenotypes(),
+    enabled: editPlantOpen,
   });
   const { data: presets = [] } = useQuery({
     queryKey: ['feedPresets', mode],
@@ -284,10 +303,79 @@ export function PlantDetailPage() {
     quickStageMutation.isPending ||
     quickPatchPlantMutation.isPending;
 
+  const isEditNewCultivar = editCultivarId === NEW_OPTION;
+  const isEditNewPhenotype = isEditNewCultivar || editPhenotypeId === NEW_OPTION;
+
+  const editCultivarPhenotypes = useMemo(
+    () =>
+      !isEditNewCultivar && editCultivarId
+        ? phenotypes.filter((p) => p.cultivarId === editCultivarId)
+        : [],
+    [phenotypes, isEditNewCultivar, editCultivarId],
+  );
+
+  function suggestCodeForCultivar(cultivarId: string): string {
+    const cult = cultivars.find((c) => c.id === cultivarId);
+    const existingCodes = phenotypes.filter((p) => p.cultivarId === cultivarId).map((p) => p.code);
+    const prefix = suggestPhenoPrefix(cult?.name ?? '', existingCodes);
+    const nextNum = suggestNextPhenoNumber(prefix, existingCodes);
+    return formatPhenoCode(prefix, nextNum, 2);
+  }
+
+  function handleEditCultivarChange(nextCultivarId: string) {
+    setEditCultivarId(nextCultivarId);
+    setEditPlantError(undefined);
+    if (nextCultivarId === NEW_OPTION) {
+      setEditPhenotypeId(NEW_OPTION);
+      setEditNewCultivarName('');
+      setEditNewPhenoCode('');
+      return;
+    }
+    const matching = phenotypes.filter((p) => p.cultivarId === nextCultivarId);
+    if (matching.length > 0) {
+      const currentMatch = plant && matching.find((p) => p.id === plant.phenotypeId);
+      setEditPhenotypeId(currentMatch ? currentMatch.id : matching[0]!.id);
+      setEditNewPhenoCode('');
+    } else {
+      setEditPhenotypeId(NEW_OPTION);
+      setEditNewPhenoCode(suggestCodeForCultivar(nextCultivarId));
+    }
+  }
+
+  function handleEditPhenotypeChange(nextPhenoId: string) {
+    setEditPhenotypeId(nextPhenoId);
+    setEditPlantError(undefined);
+    if (nextPhenoId === NEW_OPTION && !isEditNewCultivar && editCultivarId) {
+      setEditNewPhenoCode(suggestCodeForCultivar(editCultivarId));
+    }
+  }
+
   const updatePlantMutation = useMutation({
-    mutationFn: () =>
-      repository.updatePlant(plantId, {
+    mutationFn: async () => {
+      let targetCultivarId = editCultivarId;
+      let targetPhenotypeId = editPhenotypeId;
+
+      if (isEditNewCultivar) {
+        const createdCultivar = await repository.createCultivar({
+          name: editNewCultivarName.trim(),
+        });
+        targetCultivarId = createdCultivar.id;
+      }
+
+      if (isEditNewPhenotype) {
+        const createdPheno = await repository.createPhenotype({
+          cultivarId: targetCultivarId,
+          code: editNewPhenoCode.trim(),
+          verdict: 'evaluating',
+        });
+        targetPhenotypeId = createdPheno.id;
+      }
+
+      return repository.updatePlant(plantId, {
         displayName: editName.trim(),
+        ...(targetPhenotypeId && targetPhenotypeId !== plant?.phenotypeId
+          ? { phenotypeId: targetPhenotypeId }
+          : {}),
         zoneId: editZoneId,
         runId: editRunId || null,
         stage: editStage,
@@ -296,15 +384,24 @@ export function PlantDetailPage() {
         status: editStatus,
         notes: editNotes.trim() || null,
         geneticProfile: cleanGeneticProfile(editProfile),
-      }),
+      });
+    },
     onSuccess: () => {
       setEditPlantOpen(false);
       queryClient.invalidateQueries({ queryKey: ['plant', plantId] });
       queryClient.invalidateQueries({ queryKey: ['plants'] });
       queryClient.invalidateQueries({ queryKey: ['zones'] });
+      queryClient.invalidateQueries({ queryKey: ['cultivars'] });
+      queryClient.invalidateQueries({ queryKey: ['phenotypes'] });
+      queryClient.invalidateQueries({ queryKey: ['phenotypeComparison'] });
+      queryClient.invalidateQueries({ queryKey: ['lineage', plantId] });
       toast.success('Plant updated');
     },
-    onError: (err) => toast.error(err instanceof Error ? err.message : 'Update failed'),
+    onError: (err) => {
+      const msg = err instanceof Error ? err.message : 'Update failed';
+      setEditPlantError(msg);
+      toast.error(msg);
+    },
   });
 
   const deletePlantMutation = useMutation({
@@ -393,6 +490,10 @@ export function PlantDetailPage() {
   function openEditPlant() {
     if (!plant) return;
     setEditName(plant.displayName);
+    setEditCultivarId(plant.cultivarId);
+    setEditPhenotypeId(plant.phenotypeId);
+    setEditNewCultivarName('');
+    setEditNewPhenoCode('');
     setEditZoneId(plant.zoneId);
     setEditRunId(plant.runId ?? '');
     setEditStage(plant.stage);
@@ -986,15 +1087,26 @@ export function PlantDetailPage() {
               setEditPlantError('Plant display name is required.');
               return;
             }
+            if (isEditNewCultivar && !editNewCultivarName.trim()) {
+              setEditPlantError('Enter a name for the new strain (cultivar).');
+              return;
+            }
+            if (isEditNewPhenotype && !editNewPhenoCode.trim()) {
+              setEditPlantError('Enter a code for the new phenotype (e.g. BD-05).');
+              return;
+            }
+            if (!isEditNewPhenotype && !editPhenotypeId) {
+              setEditPlantError('Select a phenotype for this plant.');
+              return;
+            }
             setEditPlantError(undefined);
             updatePlantMutation.mutate();
           }}
           className="space-y-3"
         >
           {editPlantError ? <FormAlert tone="error" message={editPlantError} /> : null}
-          <FormField label="Display Name" required error={editPlantError}>
+          <FormField label="Display Name" required>
             <Input
-              error={Boolean(editPlantError)}
               value={editName}
               onChange={(e) => {
                 setEditName(e.target.value);
@@ -1002,6 +1114,86 @@ export function PlantDetailPage() {
               }}
             />
           </FormField>
+          <div className="space-y-2 rounded-xl border border-border-subtle bg-bg/50 p-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <FormField label="Strain (Cultivar)" required>
+                <Select
+                  value={editCultivarId}
+                  onChange={(e) => handleEditCultivarChange(e.target.value)}
+                >
+                  {cultivars.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                  {!cultivars.some((c) => c.id === plant.cultivarId) ? (
+                    <option value={plant.cultivarId}>{plant.cultivarName}</option>
+                  ) : null}
+                  <option value={NEW_OPTION}>+ Create new strain…</option>
+                </Select>
+              </FormField>
+
+              {!isEditNewCultivar ? (
+                <FormField label="Phenotype" required>
+                  <Select
+                    value={editPhenotypeId}
+                    onChange={(e) => handleEditPhenotypeChange(e.target.value)}
+                  >
+                    {editCultivarPhenotypes.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.code}
+                      </option>
+                    ))}
+                    {editCultivarId === plant.cultivarId &&
+                    !editCultivarPhenotypes.some((p) => p.id === plant.phenotypeId) ? (
+                      <option value={plant.phenotypeId}>{plant.phenotypeCode}</option>
+                    ) : null}
+                    <option value={NEW_OPTION}>+ Create new phenotype…</option>
+                  </Select>
+                </FormField>
+              ) : (
+                <FormField label="New Strain Name" required>
+                  <Input
+                    placeholder="e.g., Northern Lights F2"
+                    value={editNewCultivarName}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEditNewCultivarName(val);
+                      setEditPlantError(undefined);
+                      if (!editNewPhenoCode.trim() && val.trim()) {
+                        const prefix = suggestPhenoPrefix(val.trim(), []);
+                        setEditNewPhenoCode(formatPhenoCode(prefix, 1, 2));
+                      }
+                    }}
+                  />
+                </FormField>
+              )}
+            </div>
+
+            {isEditNewPhenotype ? (
+              <FormField
+                label="New Phenotype Code"
+                required
+                helperText="Short unique identifier under the selected strain (e.g., NL-01)."
+              >
+                <Input
+                  placeholder="e.g., BD-05"
+                  value={editNewPhenoCode}
+                  onChange={(e) => {
+                    setEditNewPhenoCode(e.target.value);
+                    setEditPlantError(undefined);
+                  }}
+                />
+              </FormField>
+            ) : null}
+
+            {editPhenotypeId !== plant.phenotypeId || isEditNewCultivar || isEditNewPhenotype ? (
+              <p className="text-[11px] text-fg-muted">
+                Inherited breeder baselines and pheno-hunt rollups will update to match the new
+                strain/phenotype.
+              </p>
+            ) : null}
+          </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormField label="Zone" required>
               <Select value={editZoneId} onChange={(e) => setEditZoneId(e.target.value)}>

@@ -221,6 +221,17 @@ plantsRouter.patch(
       throw new AppError(404, 'NOT_FOUND', 'Plant not found');
     }
 
+    if (input.phenotypeId !== undefined && input.phenotypeId !== existing.phenotypeId) {
+      const targetPheno = await db
+        .select({ id: phenotypes.id })
+        .from(phenotypes)
+        .where(and(eq(phenotypes.id, input.phenotypeId), eq(phenotypes.userId, userId)))
+        .limit(1);
+      if (!targetPheno[0]) {
+        throw new AppError(404, 'NOT_FOUND', 'Phenotype not found');
+      }
+    }
+
     const now = new Date();
     const milestoneUpdates =
       input.stage && input.stage !== existing.stage
@@ -249,6 +260,7 @@ plantsRouter.patch(
     await db
       .update(plantInstances)
       .set({
+        ...(input.phenotypeId !== undefined ? { phenotypeId: input.phenotypeId } : {}),
         ...(input.zoneId !== undefined ? { zoneId: input.zoneId } : {}),
         ...(input.runId !== undefined ? { runId: input.runId } : {}),
         ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),

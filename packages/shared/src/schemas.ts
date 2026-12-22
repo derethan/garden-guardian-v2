@@ -353,6 +353,7 @@ export const createPlantSchema = z.object({
 export type CreatePlantInput = z.infer<typeof createPlantSchema>;
 
 export const updatePlantSchema = z.object({
+  phenotypeId: entityIdSchema.optional(),
   zoneId: entityIdSchema.optional(),
   runId: entityIdSchema.nullable().optional(),
   displayName: z.string().trim().min(1).max(140).optional(),

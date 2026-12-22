@@ -863,6 +863,12 @@ export class DemoRepository implements DataRepository {
   async updatePlant(id: string, input: UpdatePlantInput): Promise<PlantSummary> {
     const plant = this.state.plants.find((p) => p.id === id);
     if (!plant) throw new RepositoryError(404, 'NOT_FOUND', 'Plant not found');
+    if (
+      input.phenotypeId !== undefined &&
+      !this.state.phenotypes.some((ph) => ph.id === input.phenotypeId)
+    ) {
+      throw new RepositoryError(404, 'NOT_FOUND', 'Phenotype not found');
+    }
     const now = new Date().toISOString();
 
     const milestones =

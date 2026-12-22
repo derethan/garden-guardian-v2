@@ -121,4 +121,32 @@ describe('DemoRepository parity & dual datasets', () => {
     const allForCultivar = await repo.listPhenotypes(cultivar.id);
     expect(allForCultivar).toHaveLength(10);
   });
+
+  it('allows reassigning an existing plant to a different phenotype and strain', async () => {
+    const repo = new DemoRepository('cannabis');
+    repo.reset();
+
+    const plants = await repo.listPlants();
+    const target = plants[0]!;
+    const newCultivar = await repo.createCultivar({
+      name: 'Northern Lights #5',
+      geneticProfile: { floweringDaysMin: 49, floweringDaysMax: 56 },
+    });
+    const newPheno = await repo.createPhenotype({
+      cultivarId: newCultivar.id,
+      code: 'NL-01',
+      verdict: 'evaluating',
+    });
+
+    const updated = await repo.updatePlant(target.id, { phenotypeId: newPheno.id });
+    expect(updated.phenotypeId).toBe(newPheno.id);
+    expect(updated.phenotypeCode).toBe('NL-01');
+    expect(updated.cultivarId).toBe(newCultivar.id);
+    expect(updated.cultivarName).toBe('Northern Lights #5');
+    expect(updated.effectiveGeneticProfile?.floweringDaysMin).toBe(49);
+
+    await expect(
+      repo.updatePlant(target.id, { phenotypeId: 'non-existent-pheno' }),
+    ).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
+  });
 });
