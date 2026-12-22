@@ -382,6 +382,62 @@ export function ZonesPage() {
         subtitle="Top-level rooms or buildings that contain your Zones"
       >
         <div className="space-y-4">
+          <div className="space-y-2">
+            <div className="text-xs font-semibold text-fg-muted">
+              Existing Spaces ({spaces.length})
+            </div>
+            {spaces.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-border-subtle px-3 py-4 text-center text-xs text-fg-muted">
+                No grow spaces yet. Add your first room or tent area below.
+              </p>
+            ) : (
+              spaces.map((sp) => (
+                <div
+                  key={sp.id}
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs transition ${
+                    editingSpace?.id === sp.id
+                      ? 'border-brand bg-brand-subtle'
+                      : 'border-border-subtle bg-surface-elevated/50'
+                  }`}
+                >
+                  <div>
+                    <div className="font-semibold text-fg">{sp.name}</div>
+                    {sp.description ? <div className="text-fg-muted">{sp.description}</div> : null}
+                  </div>
+                  <div className="flex gap-1">
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8"
+                      aria-label={`Edit space ${sp.name}`}
+                      onClick={() => {
+                        setEditingSpace(sp);
+                        setSpaceName(sp.name);
+                        setSpaceDesc(sp.description ?? '');
+                        setSpaceError(undefined);
+                      }}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8 text-rose-700 dark:text-rose-300"
+                      aria-label={`Delete space ${sp.name}`}
+                      onClick={() => {
+                        if (window.confirm(`Delete space "${sp.name}"?`)) {
+                          deleteSpaceMutation.mutate(sp.id);
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
           <form
             noValidate
             onSubmit={(e) => {
@@ -436,46 +492,6 @@ export function ZonesPage() {
               ) : null}
             </div>
           </form>
-
-          <div className="space-y-2">
-            {spaces.map((sp) => (
-              <div
-                key={sp.id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-elevated/50 px-3 py-2.5 text-xs"
-              >
-                <div>
-                  <div className="font-semibold text-fg">{sp.name}</div>
-                  {sp.description ? <div className="text-fg-muted">{sp.description}</div> : null}
-                </div>
-                <div className="flex gap-1">
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-8 w-8"
-                    onClick={() => {
-                      setEditingSpace(sp);
-                      setSpaceName(sp.name);
-                      setSpaceDesc(sp.description ?? '');
-                    }}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-8 w-8 text-rose-700 dark:text-rose-300"
-                    onClick={() => {
-                      if (window.confirm(`Delete space "${sp.name}"?`)) {
-                        deleteSpaceMutation.mutate(sp.id);
-                      }
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
       </ModalDialog>
     </div>
