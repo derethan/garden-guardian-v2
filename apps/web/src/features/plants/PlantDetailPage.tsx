@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Award,
+  Calendar,
   Check,
   Clock,
   Crown,
@@ -82,6 +83,27 @@ type DetailTab = 'timeline' | 'evaluation' | 'lineage';
 
 const NEW_OPTION = '__new__';
 
+function toLocalDateInputValue(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function fromLocalDateInputValue(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const parts = trimmed.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return null;
+  const [year, month, day] = parts as [number, number, number];
+  // Use local noon to avoid timezone day-shift when displaying locale dates
+  const d = new Date(year, month - 1, day, 12, 0, 0, 0);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 export function PlantDetailPage() {
   const { plantId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -116,6 +138,11 @@ export function PlantDetailPage() {
   const [editSex, setEditSex] = useState<PlantSex>('unknown');
   const [editStatus, setEditStatus] = useState<PlantStatus>('active');
   const [editNotes, setEditNotes] = useState('');
+  const [editDatesEnabled, setEditDatesEnabled] = useState(false);
+  const [editStartedAt, setEditStartedAt] = useState('');
+  const [editRootedAt, setEditRootedAt] = useState('');
+  const [editFlippedAt, setEditFlippedAt] = useState('');
+  const [editHarvestedAt, setEditHarvestedAt] = useState('');
   const [editProfile, setEditProfile] = useState<GeneticProfile>({});
   const [editPlantError, setEditPlantError] = useState<string | undefined>();
 
@@ -371,6 +398,15 @@ export function PlantDetailPage() {
         targetPhenotypeId = createdPheno.id;
       }
 
+      const datePatch = editDatesEnabled
+        ? {
+            startedAt: fromLocalDateInputValue(editStartedAt) ?? undefined,
+            rootedAt: fromLocalDateInputValue(editRootedAt),
+            flippedAt: fromLocalDateInputValue(editFlippedAt),
+            harvestedAt: fromLocalDateInputValue(editHarvestedAt),
+          }
+        : {};
+
       return repository.updatePlant(plantId, {
         displayName: editName.trim(),
         ...(targetPhenotypeId && targetPhenotypeId !== plant?.phenotypeId
@@ -384,6 +420,7 @@ export function PlantDetailPage() {
         status: editStatus,
         notes: editNotes.trim() || null,
         geneticProfile: cleanGeneticProfile(editProfile),
+        ...datePatch,
       });
     },
     onSuccess: () => {
@@ -487,7 +524,7 @@ export function PlantDetailPage() {
     setSearchParams(params, { replace: true });
   }
 
-  function openEditPlant() {
+  function openEditPlant(enableDates = false) {
     if (!plant) return;
     setEditName(plant.displayName);
     setEditCultivarId(plant.cultivarId);
@@ -501,6 +538,11 @@ export function PlantDetailPage() {
     setEditSex(plant.sex);
     setEditStatus(plant.status);
     setEditNotes(plant.notes ?? '');
+    setEditDatesEnabled(enableDates);
+    setEditStartedAt(toLocalDateInputValue(plant.startedAt));
+    setEditRootedAt(toLocalDateInputValue(plant.rootedAt));
+    setEditFlippedAt(toLocalDateInputValue(plant.flippedAt));
+    setEditHarvestedAt(toLocalDateInputValue(plant.harvestedAt));
     setEditProfile(plant.geneticProfile ? { ...plant.geneticProfile } : {});
     setEditPlantError(undefined);
     setEditPlantOpen(true);
@@ -533,7 +575,7 @@ export function PlantDetailPage() {
           Back to Plants
         </Link>
         <div className="flex items-center gap-1.5">
-          <Button size="sm" variant="secondary" onClick={openEditPlant}>
+          <Button size="sm" variant="secondary" onClick={() => openEditPlant(false)}>
             <Pencil className="h-3.5 w-3.5" />
             Edit Plant
           </Button>
@@ -796,31 +838,46 @@ export function PlantDetailPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 border-t border-border-subtle pt-3 text-xs sm:grid-cols-4">
-          <div>
-            <div className="text-fg-muted">Started</div>
-            <div className="font-medium">{new Date(plant.startedAt).toLocaleDateString()}</div>
+        <div className="space-y-2 border-t border-border-subtle pt-3 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-fg">Milestone Dates</span>
+            <button
+              type="button"
+              onClick={() => openEditPlant(true)}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-fg-muted transition hover:bg-surface-elevated hover:text-fg cursor-pointer"
+            >
+              <Calendar className="h-3 w-3" />
+              Edit Dates
+            </button>
           </div>
-          <div>
-            <div className="text-fg-muted">Rooted</div>
-            <div className="font-medium">
-              {plant.rootedAt
-                ? `${new Date(plant.rootedAt).toLocaleDateString()} (${rootDays}d)`
-                : '—'}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div>
+              <div className="text-fg-muted">
+                {plant.originType === 'clone' ? 'Started / Cut' : 'Started / Seeded'}
+              </div>
+              <div className="font-medium">{new Date(plant.startedAt).toLocaleDateString()}</div>
             </div>
-          </div>
-          <div>
-            <div className="text-fg-muted">Flipped</div>
-            <div className="font-medium">
-              {plant.flippedAt ? new Date(plant.flippedAt).toLocaleDateString() : '—'}
+            <div>
+              <div className="text-fg-muted">Rooted</div>
+              <div className="font-medium">
+                {plant.rootedAt
+                  ? `${new Date(plant.rootedAt).toLocaleDateString()} (${rootDays}d)`
+                  : '—'}
+              </div>
             </div>
-          </div>
-          <div>
-            <div className="text-fg-muted">Harvested</div>
-            <div className="font-medium">
-              {plant.harvestedAt
-                ? `${new Date(plant.harvestedAt).toLocaleDateString()} (${flowerDays}d)`
-                : '—'}
+            <div>
+              <div className="text-fg-muted">Flipped</div>
+              <div className="font-medium">
+                {plant.flippedAt ? new Date(plant.flippedAt).toLocaleDateString() : '—'}
+              </div>
+            </div>
+            <div>
+              <div className="text-fg-muted">Harvested</div>
+              <div className="font-medium">
+                {plant.harvestedAt
+                  ? `${new Date(plant.harvestedAt).toLocaleDateString()} (${flowerDays}d)`
+                  : '—'}
+              </div>
             </div>
           </div>
         </div>
@@ -1099,6 +1156,10 @@ export function PlantDetailPage() {
               setEditPlantError('Select a phenotype for this plant.');
               return;
             }
+            if (editDatesEnabled && !fromLocalDateInputValue(editStartedAt)) {
+              setEditPlantError('Started date is required when editing milestone dates.');
+              return;
+            }
             setEditPlantError(undefined);
             updatePlantMutation.mutate();
           }}
@@ -1249,6 +1310,148 @@ export function PlantDetailPage() {
               </Select>
             </FormField>
           </div>
+          <div className="space-y-2.5 rounded-xl border border-border-subtle bg-bg/50 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Calendar className="h-3.5 w-3.5 text-brand-text" aria-hidden="true" />
+                <span className="text-xs font-semibold text-fg">Milestone Dates</span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={editDatesEnabled}
+                onClick={() => {
+                  const next = !editDatesEnabled;
+                  setEditDatesEnabled(next);
+                  setEditPlantError(undefined);
+                  if (next) {
+                    setEditStartedAt(toLocalDateInputValue(plant.startedAt));
+                    setEditRootedAt(toLocalDateInputValue(plant.rootedAt));
+                    setEditFlippedAt(toLocalDateInputValue(plant.flippedAt));
+                    setEditHarvestedAt(toLocalDateInputValue(plant.harvestedAt));
+                  }
+                }}
+                className="inline-flex items-center gap-2 text-xs font-medium text-fg-muted transition hover:text-fg cursor-pointer"
+              >
+                <span>{editDatesEnabled ? 'Manual override on' : 'Edit timestamps'}</span>
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors',
+                    editDatesEnabled
+                      ? 'border-brand bg-brand'
+                      : 'border-border-subtle bg-surface-elevated',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform',
+                      editDatesEnabled ? 'translate-x-4' : 'translate-x-0.5',
+                    )}
+                  />
+                </span>
+              </button>
+            </div>
+
+            {editDatesEnabled ? (
+              <div className="space-y-2.5 pt-1">
+                <p className="text-[11px] text-fg-muted">
+                  Override auto-set stage timestamps for backfilled or older runs. Leave optional
+                  dates blank to clear them.
+                </p>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <FormField
+                    label={plant.originType === 'clone' ? 'Started / Cut' : 'Started / Seeded'}
+                    required
+                  >
+                    <Input
+                      type="date"
+                      value={editStartedAt}
+                      onChange={(e) => {
+                        setEditStartedAt(e.target.value);
+                        setEditPlantError(undefined);
+                      }}
+                    />
+                  </FormField>
+
+                  <FormField label="Rooted">
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        type="date"
+                        value={editRootedAt}
+                        onChange={(e) => setEditRootedAt(e.target.value)}
+                      />
+                      {editRootedAt ? (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-9 w-9 shrink-0"
+                          aria-label="Clear rooted date"
+                          title="Clear rooted date"
+                          onClick={() => setEditRootedAt('')}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      ) : null}
+                    </div>
+                  </FormField>
+
+                  <FormField label="Flipped to Flower">
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        type="date"
+                        value={editFlippedAt}
+                        onChange={(e) => setEditFlippedAt(e.target.value)}
+                      />
+                      {editFlippedAt ? (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-9 w-9 shrink-0"
+                          aria-label="Clear flipped date"
+                          title="Clear flipped date"
+                          onClick={() => setEditFlippedAt('')}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      ) : null}
+                    </div>
+                  </FormField>
+
+                  <FormField label="Harvested">
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        type="date"
+                        value={editHarvestedAt}
+                        onChange={(e) => setEditHarvestedAt(e.target.value)}
+                      />
+                      {editHarvestedAt ? (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-9 w-9 shrink-0"
+                          aria-label="Clear harvested date"
+                          title="Clear harvested date"
+                          onClick={() => setEditHarvestedAt('')}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      ) : null}
+                    </div>
+                  </FormField>
+                </div>
+              </div>
+            ) : (
+              <p className="text-[11px] text-fg-muted">
+                Dates auto-stamp when Stage changes. Toggle on to manually edit Started, Rooted,
+                Flipped, or Harvested dates.
+              </p>
+            )}
+          </div>
+
           <FormField label="Notes">
             <Textarea rows={3} value={editNotes} onChange={(e) => setEditNotes(e.target.value)} />
           </FormField>

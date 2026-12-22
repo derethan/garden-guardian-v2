@@ -516,13 +516,38 @@ describe('computeGrowthProjection', () => {
     const inWin = computeGrowthProjection(plant, '2026-04-02T00:00:00.000Z');
     expect(inWin.harvestWindow?.inWindow).toBe(true);
     expect(inWin.harvestWindow?.pastWindowDays).toBe(0);
-    expect(inWin.headline).toContain('In harvest window');
+    expect(inWin.headline).toContain('Harvestable (58–63d guide)');
 
     // Day 66 -> 3 days past 63d max
     const pastWin = computeGrowthProjection(plant, '2026-04-08T00:00:00.000Z');
     expect(pastWin.harvestWindow?.inWindow).toBe(false);
     expect(pastWin.harvestWindow?.pastWindowDays).toBe(3);
-    expect(pastWin.headline).toContain('3d past 58–63d target');
+    expect(pastWin.headline).toContain('Harvestable (+3d past 58–63d guide)');
+  });
+
+  it('includes a completed Germ phase for seed plants when rootedAt is recorded', () => {
+    const seedWithRooted = makePlantSummary({
+      originType: 'seed',
+      role: 'hunt',
+      stage: 'flower',
+      status: 'active',
+      startedAt: '2026-07-02T12:00:00.000Z',
+      rootedAt: '2026-07-10T12:00:00.000Z',
+      flippedAt: '2026-10-01T12:00:00.000Z',
+      effectiveGeneticProfile: {
+        floweringDaysMin: 49,
+        floweringDaysMax: 63,
+      },
+    });
+
+    const proj = computeGrowthProjection(seedWithRooted, '2026-12-21T12:00:00.000Z');
+    expect(proj.phases.map((p) => `${p.stage}:${p.status}`)).toEqual([
+      'germination:completed',
+      'veg:completed',
+      'flower:current',
+    ]);
+    expect(proj.phases[0]?.elapsedDays).toBe(8);
+    expect(proj.phases[1]?.elapsedDays).toBe(83);
   });
 
   it('projects target flip date and estimated downstream harvest window for vegging plants', () => {

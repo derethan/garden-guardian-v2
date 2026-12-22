@@ -401,21 +401,28 @@ export function computeGrowthProjection(
       currentPhaseProgressPct = Math.min(100, Math.round((elapsed / rootTarget) * 100));
     }
     cursorMs = Math.max(startMs + MS_PER_DAY, endMs);
-  } else if (plant.stage === 'germination') {
-    const elapsed = totalAgeDays;
-    const endMs = Math.max(effectiveNowMs, startMs + 7 * MS_PER_DAY);
+  } else if (plant.stage === 'germination' || (rootedMs != null && rootedMs > startMs)) {
+    const isCurrent = plant.stage === 'germination' && !isEnded;
+    const elapsed = Math.max(
+      0,
+      Math.floor(((rootedMs ?? effectiveNowMs) - startMs) / MS_PER_DAY),
+    );
+    const endMs =
+      rootedMs != null && rootedMs > startMs
+        ? rootedMs
+        : Math.max(effectiveNowMs, startMs + 7 * MS_PER_DAY);
     phases.push({
       stage: 'germination',
       label: 'Germ',
-      status: isEnded ? 'completed' : 'current',
+      status: isCurrent ? 'current' : 'completed',
       startMs,
-      endMs,
+      endMs: Math.max(startMs + MS_PER_DAY, endMs),
       elapsedDays: elapsed,
       targetDaysMin: null,
       targetDaysMax: null,
-      isProjected: !isEnded,
+      isProjected: isCurrent && rootedMs == null,
     });
-    cursorMs = endMs;
+    cursorMs = Math.max(startMs + MS_PER_DAY, endMs);
   }
 
   // 2. Veg phase
@@ -615,9 +622,9 @@ export function computeGrowthProjection(
     if (harvestWindow) {
       const rangeStr = formatDayRange(flowerMin, flowerMax);
       if (harvestWindow.pastWindowDays > 0) {
-        headline = `Flower Day ${fDay} · ${harvestWindow.pastWindowDays}d past ${rangeStr} target`;
+        headline = `Flower Day ${fDay} · Harvestable (+${harvestWindow.pastWindowDays}d past ${rangeStr} guide)`;
       } else if (harvestWindow.inWindow) {
-        headline = `Flower Day ${fDay} · In harvest window (${rangeStr})`;
+        headline = `Flower Day ${fDay} · Harvestable (${rangeStr} guide)`;
       } else {
         const remStr = formatDayRange(
           Math.max(0, harvestWindow.daysUntilMin),

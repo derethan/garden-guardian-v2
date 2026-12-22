@@ -287,23 +287,37 @@ export function PlantCycleDiagram({
           })}
 
           {/* Expected Harvest Window Highlight */}
-          {projection.harvestWindow ? (
-            <g>
-              <rect
-                x={toX(projection.harvestWindow.minMs)}
-                y={36}
-                width={Math.max(
-                  4,
-                  toX(projection.harvestWindow.maxMs) - toX(projection.harvestWindow.minMs),
-                )}
-                height={160}
-                fill="rgba(245, 158, 11, 0.16)"
-                stroke="#f59e0b"
-                strokeDasharray="3 3"
-                strokeWidth={1}
-              />
-            </g>
-          ) : null}
+          {projection.harvestWindow ? (() => {
+            const hw = projection.harvestWindow;
+            const openEnded = !hw.isEstimatedFromVeg && projection.nowMs > hw.maxMs;
+            const endMs = openEnded ? projection.nowMs : hw.maxMs;
+            return (
+              <g>
+                <rect
+                  x={toX(hw.minMs)}
+                  y={36}
+                  width={Math.max(4, toX(endMs) - toX(hw.minMs))}
+                  height={160}
+                  fill="rgba(245, 158, 11, 0.16)"
+                  stroke="#f59e0b"
+                  strokeDasharray="3 3"
+                  strokeWidth={1}
+                />
+                {openEnded ? (
+                  <line
+                    x1={toX(hw.maxMs)}
+                    y1={36}
+                    x2={toX(hw.maxMs)}
+                    y2={196}
+                    stroke="#f59e0b"
+                    strokeDasharray="2 3"
+                    strokeWidth={1}
+                    opacity={0.55}
+                  />
+                ) : null}
+              </g>
+            );
+          })() : null}
 
           {/* Horizontal Swimlane Dividers & Labels */}
           {LANE_CONFIG.map((lane) => (
