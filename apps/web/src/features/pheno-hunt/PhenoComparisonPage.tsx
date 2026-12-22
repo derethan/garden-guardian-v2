@@ -1,26 +1,20 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Award, Image as ImageIcon, Sprout, Unlink } from 'lucide-react';
-import { toast } from 'sonner';
+import { useQuery } from '@tanstack/react-query';
+import { Award, Image as ImageIcon, Sprout } from 'lucide-react';
 import { PHENO_VERDICTS, type PhenoVerdict } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
-import { Badge, Button, Card, EmptyState, Select, verdictTone } from '../../components/ui/primitives';
+import { Badge, Card, EmptyState, Select, verdictTone } from '../../components/ui/primitives';
 
 type SortKey = 'overall' | 'yield' | 'flower' | 'code';
 
 export function PhenoComparisonPage() {
   const { repository, mode } = useRepository();
-  const queryClient = useQueryClient();
 
   const [cultivarId, setCultivarId] = useState('');
   const [runId, setRunId] = useState('');
   const [verdictFilter, setVerdictFilter] = useState<PhenoVerdict | ''>('');
   const [sortBy, setSortBy] = useState<SortKey>('overall');
-  const [cullReleasePrompt, setCullReleasePrompt] = useState<{
-    phenotypeCode: string;
-    tagCodes: string[];
-  } | null>(null);
 
   const { data: cultivars = [] } = useQuery({
     queryKey: ['cultivars', mode],
@@ -38,51 +32,6 @@ export function PhenoComparisonPage() {
         runId: runId || undefined,
         verdict: verdictFilter || undefined,
       }),
-  });
-
-  const verdictMutation = useMutation({
-    mutationFn: async ({
-      phenotypeId,
-      phenotypeCode,
-      verdict,
-    }: {
-      phenotypeId: string;
-      phenotypeCode: string;
-      verdict: PhenoVerdict;
-    }) => {
-      await repository.updatePhenotype(phenotypeId, { verdict });
-      if (verdict === 'cull') {
-        const plants = await repository.listPlants({ phenotypeId });
-        const boundTags = plants
-          .map((p) => p.activeTagCode)
-          .filter((code): code is string => Boolean(code));
-        return { phenotypeCode, verdict, boundTags };
-      }
-      return { phenotypeCode, verdict, boundTags: [] as string[] };
-    },
-    onSuccess: ({ phenotypeCode, verdict, boundTags }) => {
-      queryClient.invalidateQueries({ queryKey: ['phenoComparison'] });
-      queryClient.invalidateQueries({ queryKey: ['plants'] });
-      toast.success(`${phenotypeCode} marked as ${verdict}`);
-      if (verdict === 'cull' && boundTags.length > 0) {
-        setCullReleasePrompt({ phenotypeCode, tagCodes: boundTags });
-      }
-    },
-    onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to update verdict'),
-  });
-
-  const releaseAllMutation = useMutation({
-    mutationFn: async (tagCodes: string[]) => {
-      for (const code of tagCodes) {
-        await repository.releaseTag(code);
-      }
-    },
-    onSuccess: (_res, tagCodes) => {
-      setCullReleasePrompt(null);
-      queryClient.invalidateQueries({ queryKey: ['tags'] });
-      queryClient.invalidateQueries({ queryKey: ['plants'] });
-      toast.success(`Released ${tagCodes.length} QR tag${tagCodes.length === 1 ? '' : 's'} for reuse`);
-    },
   });
 
   const sorted = [...rows].sort((a, b) => {
@@ -146,33 +95,6 @@ export function PhenoComparisonPage() {
           <option value="code">Sort: Pheno Code</option>
         </Select>
       </div>
-
-      {/* Cull QR Tag Release Prompt */}
-      {cullReleasePrompt ? (
-        <Card className="flex flex-wrap items-center justify-between gap-3 border-amber-200 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-950/30 text-xs">
-          <span className="text-amber-900 dark:text-amber-200">
-            <strong>{cullReleasePrompt.phenotypeCode}</strong> has{' '}
-            {cullReleasePrompt.tagCodes.length} active QR stake
-            {cullReleasePrompt.tagCodes.length === 1 ? '' : 's'} (
-            <span className="font-mono">{cullReleasePrompt.tagCodes.join(', ')}</span>). Release them
-            for reuse?
-          </span>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={releaseAllMutation.isPending}
-              onClick={() => releaseAllMutation.mutate(cullReleasePrompt.tagCodes)}
-            >
-              <Unlink className="h-3.5 w-3.5" />
-              Release Tags
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setCullReleasePrompt(null)}>
-              Keep
-            </Button>
-          </div>
-        </Card>
-      ) : null}
 
       {isLoading ? (
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
@@ -272,36 +194,19 @@ export function PhenoComparisonPage() {
                 ) : null}
               </div>
 
-              {/* 1-Tap Verdict Switcher */}
-              <div className="space-y-2 border-t border-border-subtle pt-3">
-                <div className="grid grid-cols-4 gap-1.5">
-                  {PHENO_VERDICTS.map((v) => (
-                    <Button
-                      key={v}
-                      size="sm"
-                      variant={row.phenotype.verdict === v ? 'primary' : 'secondary'}
-                      className="min-h-8 px-2 text-[11px] capitalize"
-                      disabled={verdictMutation.isPending}
-                      onClick={() =>
-                        verdictMutation.mutate({
-                          phenotypeId: row.phenotype.id,
-                          phenotypeCode: row.phenotype.code,
-                          verdict: v,
-                        })
-                      }
-                    >
-                      {v}
-                    </Button>
-                  ))}
-                </div>
-                <div className="flex justify-end">
-                  <Link
-                    to={`/plants`}
-                    className="text-[11px] font-medium text-brand-text hover:underline"
-                  >
-                    View {row.phenotype.code} instances →
-                  </Link>
-                </div>
+              <div className="flex items-center justify-between gap-2 border-t border-border-subtle pt-3">
+                <Link
+                  to={`/manage?tab=phenotypes&focus=${encodeURIComponent(row.phenotype.id)}`}
+                  className="text-[11px] font-medium text-fg-muted hover:text-fg hover:underline"
+                >
+                  Open in Genetics Vault
+                </Link>
+                <Link
+                  to="/plants"
+                  className="text-[11px] font-medium text-brand-text hover:underline"
+                >
+                  View {row.phenotype.code} instances →
+                </Link>
               </div>
             </Card>
           ))}
