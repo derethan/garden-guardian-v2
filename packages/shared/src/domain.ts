@@ -263,6 +263,424 @@ export function computeFloweringDays(
   return Math.max(0, Math.round((endMs - flipMs) / MS_PER_DAY));
 }
 
+export type GrowthPhaseStatus = 'completed' | 'current' | 'upcoming';
+
+export interface GrowthPhaseSegment {
+  stage: PlantStage;
+  label: string;
+  status: GrowthPhaseStatus;
+  startMs: number;
+  endMs: number;
+  elapsedDays: number | null;
+  targetDaysMin: number | null;
+  targetDaysMax: number | null;
+  isProjected: boolean;
+}
+
+export interface HarvestWindowForecast {
+  minDateIso: string;
+  maxDateIso: string;
+  minMs: number;
+  maxMs: number;
+  daysUntilMin: number;
+  daysUntilMax: number;
+  inWindow: boolean;
+  pastWindowDays: number;
+  isEstimatedFromVeg: boolean;
+}
+
+export interface GrowthProjection {
+  cycleStartMs: number;
+  nowMs: number;
+  projectedEndMs: number;
+  totalAgeDays: number;
+  phases: GrowthPhaseSegment[];
+  currentPhaseLabel: string;
+  headline: string;
+  currentPhaseProgressPct: number | null;
+  harvestWindow: HarvestWindowForecast | null;
+  targetFlipDateIso: string | null;
+  hasBreederTargets: boolean;
+}
+
+function formatDayRange(min: number | null, max: number | null): string {
+  if (min != null && max != null) {
+    return min === max ? `${min}d` : `${min}–${max}d`;
+  }
+  if (min != null) return `${min}d`;
+  if (max != null) return `${max}d`;
+  return '';
+}
+
+/**
+ * Computes a plant's lifecycle timeline segments and maturity/harvest forecasts
+ * from actual milestone timestamps combined with inherited Seed-Pack / Breeder baselines.
+ */
+export function computeGrowthProjection(
+  plant: Pick<
+    PlantSummary,
+    | 'originType'
+    | 'role'
+    | 'stage'
+    | 'status'
+    | 'startedAt'
+    | 'rootedAt'
+    | 'flippedAt'
+    | 'harvestedAt'
+    | 'endedAt'
+    | 'effectiveGeneticProfile'
+  >,
+  nowIso: string = new Date().toISOString(),
+): GrowthProjection {
+  const startMs = Date.parse(plant.startedAt);
+  const nowMs = Date.parse(nowIso);
+  const endedMs = plant.endedAt ? Date.parse(plant.endedAt) : null;
+  const harvestedMs = plant.harvestedAt ? Date.parse(plant.harvestedAt) : null;
+  const rootedMs = plant.rootedAt ? Date.parse(plant.rootedAt) : null;
+  const flippedMs = plant.flippedAt ? Date.parse(plant.flippedAt) : null;
+
+  const isEnded =
+    plant.status === 'culled' ||
+    plant.status === 'archived' ||
+    plant.status === 'harvested' ||
+    plant.stage === 'dry' ||
+    plant.stage === 'cure';
+
+  const effectiveNowMs =
+    endedMs != null
+      ? Math.min(nowMs, endedMs)
+      : harvestedMs != null && isEnded
+        ? Math.min(nowMs, harvestedMs)
+        : nowMs;
+
+  const totalAgeDays = Math.max(0, Math.floor((effectiveNowMs - startMs) / MS_PER_DAY));
+  const profile = plant.effectiveGeneticProfile ?? null;
+
+  const rootTarget = profile?.rootingDaysTarget ?? null;
+  const vegTarget = profile?.vegDaysTarget ?? null;
+  const flowerMin = profile?.floweringDaysMin ?? null;
+  const flowerMax = profile?.floweringDaysMax ?? flowerMin;
+  const hasBreederTargets = Boolean(rootTarget || vegTarget || flowerMin || flowerMax);
+
+  const phases: GrowthPhaseSegment[] = [];
+  let cursorMs = startMs;
+  let targetFlipDateIso: string | null = null;
+  let harvestWindow: HarvestWindowForecast | null = null;
+  let currentPhaseProgressPct: number | null = null;
+
+  // 1. Clone / Germination phase
+  if (plant.originType === 'clone') {
+    const isCurrent = plant.stage === 'clone' && !isEnded;
+    const target = rootTarget ?? 10;
+    const elapsed = Math.max(
+      0,
+      Math.floor(
+        ((rootedMs ?? (isCurrent ? effectiveNowMs : cursorMs + target * MS_PER_DAY)) - startMs) /
+          MS_PER_DAY,
+      ),
+    );
+    const endMs =
+      rootedMs != null
+        ? Math.max(startMs + MS_PER_DAY, rootedMs)
+        : isCurrent
+          ? Math.max(effectiveNowMs, startMs + target * MS_PER_DAY)
+          : Math.min(flippedMs ?? effectiveNowMs, startMs + target * MS_PER_DAY);
+
+    phases.push({
+      stage: 'clone',
+      label: 'Clone',
+      status: isCurrent ? 'current' : 'completed',
+      startMs,
+      endMs: Math.max(startMs + MS_PER_DAY, endMs),
+      elapsedDays: elapsed,
+      targetDaysMin: rootTarget,
+      targetDaysMax: rootTarget,
+      isProjected: isCurrent && rootedMs == null,
+    });
+    if (isCurrent && rootTarget != null && rootTarget > 0) {
+      currentPhaseProgressPct = Math.min(100, Math.round((elapsed / rootTarget) * 100));
+    }
+    cursorMs = Math.max(startMs + MS_PER_DAY, endMs);
+  } else if (plant.stage === 'germination') {
+    const elapsed = totalAgeDays;
+    const endMs = Math.max(effectiveNowMs, startMs + 7 * MS_PER_DAY);
+    phases.push({
+      stage: 'germination',
+      label: 'Germ',
+      status: isEnded ? 'completed' : 'current',
+      startMs,
+      endMs,
+      elapsedDays: elapsed,
+      targetDaysMin: null,
+      targetDaysMax: null,
+      isProjected: !isEnded,
+    });
+    cursorMs = endMs;
+  }
+
+  // 2. Veg phase
+  const vegStartMs = cursorMs;
+  const inVeg = plant.stage === 'veg' && !isEnded;
+  const pastVeg =
+    plant.stage === 'flower' ||
+    plant.stage === 'dry' ||
+    plant.stage === 'cure' ||
+    flippedMs != null ||
+    harvestedMs != null;
+  const vegFallbackDays = vegTarget ?? 28;
+
+  if (pastVeg) {
+    const vegEndMs = Math.max(vegStartMs + MS_PER_DAY, flippedMs ?? harvestedMs ?? effectiveNowMs);
+    phases.push({
+      stage: 'veg',
+      label: 'Veg',
+      status: 'completed',
+      startMs: vegStartMs,
+      endMs: vegEndMs,
+      elapsedDays: Math.max(0, Math.floor((vegEndMs - vegStartMs) / MS_PER_DAY)),
+      targetDaysMin: vegTarget,
+      targetDaysMax: vegTarget,
+      isProjected: false,
+    });
+    cursorMs = vegEndMs;
+  } else if (inVeg) {
+    const elapsed = Math.max(0, Math.floor((effectiveNowMs - vegStartMs) / MS_PER_DAY));
+    const isMother = plant.role === 'mother';
+    const vegEndMs = isMother
+      ? Math.max(effectiveNowMs, vegStartMs + 14 * MS_PER_DAY)
+      : Math.max(effectiveNowMs, vegStartMs + vegFallbackDays * MS_PER_DAY);
+
+    if (!isMother && vegTarget != null) {
+      const flipTargetMs = vegStartMs + vegTarget * MS_PER_DAY;
+      targetFlipDateIso = new Date(flipTargetMs).toISOString();
+      currentPhaseProgressPct = Math.min(100, Math.round((elapsed / vegTarget) * 100));
+    }
+
+    phases.push({
+      stage: 'veg',
+      label: 'Veg',
+      status: 'current',
+      startMs: vegStartMs,
+      endMs: vegEndMs,
+      elapsedDays: elapsed,
+      targetDaysMin: isMother ? null : vegTarget,
+      targetDaysMax: isMother ? null : vegTarget,
+      isProjected: !isMother,
+    });
+    cursorMs = vegEndMs;
+  } else if (!isEnded && plant.role !== 'mother') {
+    const vegEndMs = vegStartMs + vegFallbackDays * MS_PER_DAY;
+    if (vegTarget != null) {
+      targetFlipDateIso = new Date(vegEndMs).toISOString();
+    }
+    phases.push({
+      stage: 'veg',
+      label: 'Veg',
+      status: 'upcoming',
+      startMs: vegStartMs,
+      endMs: vegEndMs,
+      elapsedDays: null,
+      targetDaysMin: vegTarget,
+      targetDaysMax: vegTarget,
+      isProjected: true,
+    });
+    cursorMs = vegEndMs;
+  }
+
+  // 3. Flower phase (skip projection for dedicated mothers unless they were flipped)
+  const includeFlower =
+    plant.role !== 'mother' ||
+    plant.stage === 'flower' ||
+    plant.stage === 'dry' ||
+    plant.stage === 'cure' ||
+    flippedMs != null ||
+    harvestedMs != null;
+
+  if (includeFlower) {
+    const flowerStartMs = flippedMs ?? cursorMs;
+    const inFlower = plant.stage === 'flower' && !isEnded;
+    const pastFlower = plant.stage === 'dry' || plant.stage === 'cure' || harvestedMs != null;
+    const targetMax = flowerMax ?? flowerMin ?? 63;
+    const targetMin = flowerMin ?? flowerMax ?? 63;
+
+    if (pastFlower) {
+      const flowerEndMs = Math.max(flowerStartMs + MS_PER_DAY, harvestedMs ?? effectiveNowMs);
+      phases.push({
+        stage: 'flower',
+        label: 'Flower',
+        status: 'completed',
+        startMs: flowerStartMs,
+        endMs: flowerEndMs,
+        elapsedDays: Math.max(0, Math.round((flowerEndMs - flowerStartMs) / MS_PER_DAY)),
+        targetDaysMin: flowerMin,
+        targetDaysMax: flowerMax,
+        isProjected: false,
+      });
+      cursorMs = flowerEndMs;
+    } else if (inFlower) {
+      const elapsed = Math.max(0, Math.round((effectiveNowMs - flowerStartMs) / MS_PER_DAY));
+      const flowerEndMs = Math.max(effectiveNowMs, flowerStartMs + targetMax * MS_PER_DAY);
+
+      if (flowerMin != null || flowerMax != null) {
+        const minMs = flowerStartMs + targetMin * MS_PER_DAY;
+        const maxMs = flowerStartMs + targetMax * MS_PER_DAY;
+        const daysUntilMin = Math.ceil((minMs - nowMs) / MS_PER_DAY);
+        const daysUntilMax = Math.ceil((maxMs - nowMs) / MS_PER_DAY);
+        const inWindow = nowMs >= minMs && nowMs <= maxMs;
+        const pastWindowDays = nowMs > maxMs ? Math.floor((nowMs - maxMs) / MS_PER_DAY) : 0;
+        harvestWindow = {
+          minDateIso: new Date(minMs).toISOString(),
+          maxDateIso: new Date(maxMs).toISOString(),
+          minMs,
+          maxMs,
+          daysUntilMin,
+          daysUntilMax,
+          inWindow,
+          pastWindowDays,
+          isEstimatedFromVeg: false,
+        };
+        currentPhaseProgressPct = Math.min(100, Math.round((elapsed / targetMax) * 100));
+      }
+
+      phases.push({
+        stage: 'flower',
+        label: 'Flower',
+        status: 'current',
+        startMs: flowerStartMs,
+        endMs: flowerEndMs,
+        elapsedDays: elapsed,
+        targetDaysMin: flowerMin,
+        targetDaysMax: flowerMax,
+        isProjected: true,
+      });
+      cursorMs = flowerEndMs;
+    } else if (!isEnded && (flowerMin != null || flowerMax != null)) {
+      const minMs = flowerStartMs + targetMin * MS_PER_DAY;
+      const maxMs = flowerStartMs + targetMax * MS_PER_DAY;
+      harvestWindow = {
+        minDateIso: new Date(minMs).toISOString(),
+        maxDateIso: new Date(maxMs).toISOString(),
+        minMs,
+        maxMs,
+        daysUntilMin: Math.ceil((minMs - nowMs) / MS_PER_DAY),
+        daysUntilMax: Math.ceil((maxMs - nowMs) / MS_PER_DAY),
+        inWindow: false,
+        pastWindowDays: 0,
+        isEstimatedFromVeg: true,
+      };
+      phases.push({
+        stage: 'flower',
+        label: 'Flower',
+        status: 'upcoming',
+        startMs: flowerStartMs,
+        endMs: maxMs,
+        elapsedDays: null,
+        targetDaysMin: flowerMin,
+        targetDaysMax: flowerMax,
+        isProjected: true,
+      });
+      cursorMs = maxMs;
+    }
+  }
+
+  // 4. Dry / Cure phase when reached
+  if (plant.stage === 'dry' || plant.stage === 'cure') {
+    const postStartMs = harvestedMs ?? cursorMs;
+    const postEndMs = Math.max(nowMs, postStartMs + 14 * MS_PER_DAY);
+    phases.push({
+      stage: plant.stage,
+      label: plant.stage === 'dry' ? 'Dry' : 'Cure',
+      status: 'current',
+      startMs: postStartMs,
+      endMs: postEndMs,
+      elapsedDays: Math.max(0, Math.floor((nowMs - postStartMs) / MS_PER_DAY)),
+      targetDaysMin: null,
+      targetDaysMax: null,
+      isProjected: true,
+    });
+    cursorMs = postEndMs;
+  }
+
+  // Build human-readable headline
+  const stageLabel = plant.stage.charAt(0).toUpperCase() + plant.stage.slice(1);
+  let headline = `${stageLabel} · Day ${totalAgeDays}`;
+
+  if (plant.status === 'culled') {
+    headline = `Culled at Day ${totalAgeDays}`;
+  } else if (plant.status === 'archived') {
+    headline = `Archived · ${totalAgeDays}d lifecycle`;
+  } else if (plant.stage === 'flower') {
+    const flowerPhase = phases.find((p) => p.stage === 'flower');
+    const fDay = flowerPhase?.elapsedDays ?? 0;
+    if (harvestWindow) {
+      const rangeStr = formatDayRange(flowerMin, flowerMax);
+      if (harvestWindow.pastWindowDays > 0) {
+        headline = `Flower Day ${fDay} · ${harvestWindow.pastWindowDays}d past ${rangeStr} target`;
+      } else if (harvestWindow.inWindow) {
+        headline = `Flower Day ${fDay} · In harvest window (${rangeStr})`;
+      } else {
+        const remStr = formatDayRange(
+          Math.max(0, harvestWindow.daysUntilMin),
+          Math.max(0, harvestWindow.daysUntilMax),
+        );
+        headline = `Flower Day ${fDay} of ${rangeStr} · ${remStr} to harvest window`;
+      }
+    } else {
+      headline = `Flower Day ${fDay}`;
+    }
+  } else if (plant.stage === 'veg') {
+    const vegPhase = phases.find((p) => p.stage === 'veg');
+    const vDay = vegPhase?.elapsedDays ?? totalAgeDays;
+    if (plant.role === 'mother') {
+      headline = `Mother in Veg · Day ${vDay}`;
+    } else if (vegTarget != null) {
+      const rem = vegTarget - vDay;
+      headline =
+        rem > 0
+          ? `Veg Day ${vDay} of ${vegTarget}d target · ${rem}d to target flip`
+          : `Veg Day ${vDay} · Ready to flip (${vegTarget}d target reached)`;
+    } else {
+      headline = `Veg Day ${vDay}`;
+    }
+  } else if (plant.stage === 'clone') {
+    const clonePhase = phases.find((p) => p.stage === 'clone');
+    const cDay = clonePhase?.elapsedDays ?? totalAgeDays;
+    if (rootTarget != null) {
+      const rem = rootTarget - cDay;
+      headline =
+        rem > 0
+          ? `Clone Day ${cDay} of ${rootTarget}d rooting target · ~${rem}d left`
+          : `Clone Day ${cDay} · Rooting target (${rootTarget}d) reached`;
+    } else {
+      headline = `Clone Day ${cDay}`;
+    }
+  } else if (plant.stage === 'dry' || plant.stage === 'cure') {
+    const fDays = computeFloweringDays(plant, nowIso);
+    headline =
+      fDays != null ? `${stageLabel} · Flowered ${fDays}d` : `${stageLabel} · Day ${totalAgeDays}`;
+  }
+
+  const projectedEndMs = Math.max(
+    startMs + 7 * MS_PER_DAY,
+    effectiveNowMs,
+    ...phases.map((p) => p.endMs),
+  );
+
+  return {
+    cycleStartMs: startMs,
+    nowMs: effectiveNowMs,
+    projectedEndMs,
+    totalAgeDays,
+    phases,
+    currentPhaseLabel: stageLabel,
+    headline,
+    currentPhaseProgressPct,
+    harvestWindow,
+    targetFlipDateIso,
+    hasBreederTargets,
+  };
+}
+
 export function buildLineageTree(plants: PlantSummary[]): LineageTreeNode[] {
   const byId = new Map<string, PlantSummary>();
   const childrenByParent = new Map<string, PlantSummary[]>();

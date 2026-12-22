@@ -5,6 +5,7 @@ import {
   cleanGeneticProfile,
   computeDaysToRoot,
   computeFloweringDays,
+  computeGrowthProjection,
   computePhenotypeRollup,
   deriveStageMilestones,
   formatPhenoCode,
@@ -457,5 +458,147 @@ describe('GeneticProfile cascading lineage inheritance', () => {
       stretchLevel: 'plant',
       thcRange: 'cultivar',
     });
+  });
+});
+
+describe('computeGrowthProjection', () => {
+  it('computes active flowering progress and target harvest window from breeder baselines', () => {
+    const plant = makePlantSummary({
+      originType: 'clone',
+      role: 'production',
+      stage: 'flower',
+      status: 'active',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      rootedAt: '2026-01-11T00:00:00.000Z',
+      flippedAt: '2026-02-01T00:00:00.000Z',
+      effectiveGeneticProfile: {
+        rootingDaysTarget: 10,
+        vegDaysTarget: 21,
+        floweringDaysMin: 58,
+        floweringDaysMax: 63,
+      },
+    });
+
+    const proj = computeGrowthProjection(plant, '2026-03-07T00:00:00.000Z');
+    expect(proj.hasBreederTargets).toBe(true);
+    expect(proj.currentPhaseLabel).toBe('Flower');
+    expect(proj.phases.map((p) => `${p.stage}:${p.status}`)).toEqual([
+      'clone:completed',
+      'veg:completed',
+      'flower:current',
+    ]);
+    expect(proj.phases[2]?.elapsedDays).toBe(34);
+    expect(proj.currentPhaseProgressPct).toBe(54); // Math.round(34 / 63 * 100)
+    expect(proj.harvestWindow).not.toBeNull();
+    expect(proj.harvestWindow?.inWindow).toBe(false);
+    expect(proj.harvestWindow?.pastWindowDays).toBe(0);
+    expect(proj.harvestWindow?.daysUntilMin).toBe(24);
+    expect(proj.harvestWindow?.daysUntilMax).toBe(29);
+    expect(proj.harvestWindow?.isEstimatedFromVeg).toBe(false);
+    expect(proj.headline).toContain('Flower Day 34 of 58–63d');
+  });
+
+  it('detects when a flowering plant is inside or past its target harvest window', () => {
+    const plant = makePlantSummary({
+      originType: 'seed',
+      role: 'production',
+      stage: 'flower',
+      status: 'active',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      flippedAt: '2026-02-01T00:00:00.000Z',
+      effectiveGeneticProfile: {
+        floweringDaysMin: 58,
+        floweringDaysMax: 63,
+      },
+    });
+
+    // Day 60 -> inside 58-63d window
+    const inWin = computeGrowthProjection(plant, '2026-04-02T00:00:00.000Z');
+    expect(inWin.harvestWindow?.inWindow).toBe(true);
+    expect(inWin.harvestWindow?.pastWindowDays).toBe(0);
+    expect(inWin.headline).toContain('In harvest window');
+
+    // Day 66 -> 3 days past 63d max
+    const pastWin = computeGrowthProjection(plant, '2026-04-08T00:00:00.000Z');
+    expect(pastWin.harvestWindow?.inWindow).toBe(false);
+    expect(pastWin.harvestWindow?.pastWindowDays).toBe(3);
+    expect(pastWin.headline).toContain('3d past 58–63d target');
+  });
+
+  it('projects target flip date and estimated downstream harvest window for vegging plants', () => {
+    const plant = makePlantSummary({
+      originType: 'seed',
+      role: 'production',
+      stage: 'veg',
+      status: 'active',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      effectiveGeneticProfile: {
+        vegDaysTarget: 28,
+        floweringDaysMin: 60,
+        floweringDaysMax: 65,
+      },
+    });
+
+    const proj = computeGrowthProjection(plant, '2026-01-15T00:00:00.000Z');
+    expect(proj.targetFlipDateIso).toBe('2026-01-29T00:00:00.000Z');
+    expect(proj.currentPhaseProgressPct).toBe(50);
+    expect(proj.harvestWindow?.isEstimatedFromVeg).toBe(true);
+    expect(proj.phases.map((p) => `${p.stage}:${p.status}`)).toEqual([
+      'veg:current',
+      'flower:upcoming',
+    ]);
+    expect(proj.headline).toContain('Veg Day 14 of 28d target');
+  });
+
+  it('tracks rooting clone progress against rootingDaysTarget', () => {
+    const clone = makePlantSummary({
+      originType: 'clone',
+      role: 'hunt',
+      stage: 'clone',
+      status: 'active',
+      startedAt: '2026-03-01T00:00:00.000Z',
+      effectiveGeneticProfile: {
+        rootingDaysTarget: 10,
+      },
+    });
+
+    const proj = computeGrowthProjection(clone, '2026-03-07T00:00:00.000Z');
+    expect(proj.currentPhaseProgressPct).toBe(60);
+    expect(proj.headline).toContain('Clone Day 6 of 10d rooting target');
+  });
+
+  it('handles dedicated mothers and plants without breeder targets gracefully', () => {
+    const mother = makePlantSummary({
+      originType: 'seed',
+      role: 'mother',
+      stage: 'veg',
+      status: 'active',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      effectiveGeneticProfile: {
+        vegDaysTarget: 28,
+        floweringDaysMin: 60,
+        floweringDaysMax: 65,
+      },
+    });
+
+    const motherProj = computeGrowthProjection(mother, '2026-02-20T00:00:00.000Z');
+    expect(motherProj.targetFlipDateIso).toBeNull();
+    expect(motherProj.harvestWindow).toBeNull();
+    expect(motherProj.phases.map((p) => p.stage)).toEqual(['veg']);
+    expect(motherProj.headline).toBe('Mother in Veg · Day 50');
+
+    const noTargets = makePlantSummary({
+      originType: 'seed',
+      role: 'production',
+      stage: 'flower',
+      status: 'active',
+      startedAt: '2026-01-01T00:00:00.000Z',
+      flippedAt: '2026-02-01T00:00:00.000Z',
+      effectiveGeneticProfile: null,
+    });
+    const noTargetProj = computeGrowthProjection(noTargets, '2026-02-21T00:00:00.000Z');
+    expect(noTargetProj.hasBreederTargets).toBe(false);
+    expect(noTargetProj.harvestWindow).toBeNull();
+    expect(noTargetProj.headline).toBe('Flower Day 20');
   });
 });

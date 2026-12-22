@@ -46,6 +46,7 @@ type ActiveActionPanel =
   | 'move_zone'
   | 'stage_change'
   | 'note'
+  | 'issue'
   | 'defoliate_train'
   | 'ipm_spray';
 
@@ -346,6 +347,14 @@ export function TagResolverPage() {
               Quick Note
             </Button>
 
+            <Button
+              variant={activePanel === 'issue' ? 'danger' : 'secondary'}
+              onClick={() => setActivePanel(activePanel === 'issue' ? null : 'issue')}
+            >
+              <ShieldAlert className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+              Log Issue
+            </Button>
+
             <PhotoCaptureButton plantInstanceId={plant.id} label="Photo" />
           </div>
 
@@ -448,20 +457,26 @@ export function TagResolverPage() {
           ) : null}
 
           {activePanel === 'note' ||
+          activePanel === 'issue' ||
           activePanel === 'defoliate_train' ||
           activePanel === 'ipm_spray' ? (
             <div className="space-y-2.5 rounded-xl border border-border-subtle bg-bg p-3.5">
               <div className="text-xs font-semibold capitalize text-fg">
-                {activePanel.replace('_', ' ')} Note
+                {activePanel === 'issue' ? 'Plant Issue / Alert' : `${activePanel.replace('_', ' ')} Note`}
               </div>
               <Textarea
                 rows={2}
                 value={noteText}
                 onChange={(e) => setNoteText(e.target.value)}
-                placeholder="Optional quick note..."
+                placeholder={
+                  activePanel === 'issue'
+                    ? 'Describe deficiency, tip burn, heat stress, or pest sighting...'
+                    : 'Optional quick note...'
+                }
               />
               <Button
                 size="sm"
+                variant={activePanel === 'issue' ? 'danger' : 'primary'}
                 className="w-full"
                 disabled={logEventMutation.isPending}
                 onClick={() =>
@@ -471,7 +486,7 @@ export function TagResolverPage() {
                   })
                 }
               >
-                Save {activePanel.replace('_', ' ')} (NOW)
+                Save {activePanel === 'issue' ? 'Plant Issue' : activePanel.replace('_', ' ')} (NOW)
               </Button>
             </div>
           ) : null}

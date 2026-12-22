@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
+  AlertTriangle,
   ArrowLeft,
   Award,
   Check,
@@ -10,8 +11,10 @@ import {
   Crown,
   Droplets,
   GitBranch,
+  List,
   MapPin,
   Pencil,
+  Plus,
   QrCode,
   Scissors,
   Sprout,
@@ -27,6 +30,7 @@ import {
   cleanGeneticProfile,
   computeDaysToRoot,
   computeFloweringDays,
+  type EventType,
   type GeneticProfile,
   type PlantEvent,
   type PlantRole,
@@ -35,7 +39,14 @@ import {
   type PlantStatus,
 } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
-import { formatRelativeTime, toLocalDatetimeInputValue } from '../../lib/cn';
+import { cn, formatRelativeTime, toLocalDatetimeInputValue } from '../../lib/cn';
+import {
+  TIMELINE_VIEW_STORAGE_KEY,
+  formatEventLabel,
+  readStoredTimelineView,
+  writeStoredTimelineView,
+  type TimelineViewMode,
+} from '../../lib/timelinePrefs';
 import {
   GeneticProfileEditor,
   GeneticProfileSummary,
@@ -61,6 +72,8 @@ import { PhotoCaptureButton } from '../photos/PhotoCaptureButton';
 import { PhotoGallery } from '../photos/PhotoGallery';
 import { PhenoEvaluationForm } from '../pheno-hunt/PhenoEvaluationForm';
 import { LineageTreeView } from '../pheno-hunt/LineageTreeView';
+import { PlantGrowthProgressionCard } from './PlantGrowthProgressionCard';
+import { PlantCycleDiagram } from './PlantCycleDiagram';
 
 type DetailTab = 'timeline' | 'evaluation' | 'lineage';
 
@@ -106,6 +119,29 @@ export function PlantDetailPage() {
   const [editEventNotes, setEditEventNotes] = useState('');
   const [editEventTime, setEditEventTime] = useState('');
 
+  // Timeline view mode (persisted per device) & Quick Log Event modal
+  const [timelineView, setTimelineView] = useState<TimelineViewMode>(() =>
+    readStoredTimelineView(),
+  );
+  const [logEventOpen, setLogEventOpen] = useState(false);
+  const [logEventType, setLogEventType] = useState<EventType>('note');
+  const [logEventPresetId, setLogEventPresetId] = useState('');
+  const [logEventNotes, setLogEventNotes] = useState('');
+
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== TIMELINE_VIEW_STORAGE_KEY) return;
+      setTimelineView(readStoredTimelineView());
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
+  function handleChangeTimelineView(next: TimelineViewMode) {
+    setTimelineView(next);
+    writeStoredTimelineView(next);
+  }
+
   const { data: plant, isLoading } = useQuery({
     queryKey: ['plant', plantId, mode],
     queryFn: () => repository.getPlant(plantId),
@@ -118,6 +154,11 @@ export function PlantDetailPage() {
   const { data: runs = [] } = useQuery({
     queryKey: ['growRuns', mode],
     queryFn: () => repository.listGrowRuns(),
+  });
+  const { data: presets = [] } = useQuery({
+    queryKey: ['feedPresets', mode],
+    queryFn: () => repository.listFeedPresets(false),
+    enabled: logEventOpen,
   });
   const { data: events = [] } = useQuery({
     queryKey: ['events', plantId, mode],
@@ -321,6 +362,25 @@ export function PlantDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['events', plantId] });
       toast.success('Event removed');
     },
+  });
+
+  const createQuickEventMutation = useMutation({
+    mutationFn: () =>
+      repository.createPlantEvent({
+        plantInstanceId: plantId,
+        eventType: logEventType,
+        feedPresetId: logEventType === 'feed' && logEventPresetId ? logEventPresetId : undefined,
+        notes: logEventNotes.trim() || null,
+      }),
+    onSuccess: () => {
+      setLogEventOpen(false);
+      setLogEventNotes('');
+      setLogEventPresetId('');
+      queryClient.invalidateQueries({ queryKey: ['events', plantId] });
+      queryClient.invalidateQueries({ queryKey: ['zones'] });
+      toast.success(`${formatEventLabel(logEventType)} logged`);
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to log event'),
   });
 
   function switchTab(next: DetailTab) {
@@ -741,69 +801,158 @@ export function PlantDetailPage() {
 
       {activeTab === 'timeline' ? (
         <div className="space-y-4">
+          <PlantGrowthProgressionCard
+            plant={plant}
+            onConfigureTargets={() => {
+              setTraitsDraft(plant.geneticProfile ? { ...plant.geneticProfile } : {});
+              setTraitsModalOpen(true);
+            }}
+          />
+
+          <Card className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold text-fg">
+                Event Timeline ({events.length})
+              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="group"
+                  aria-label="Timeline view mode"
+                  className="inline-flex rounded-xl border border-border-subtle bg-input-bg p-0.5 dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={timelineView === 'diagram'}
+                    onClick={() => handleChangeTimelineView('diagram')}
+                    className={cn(
+                      'inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition cursor-pointer',
+                      timelineView === 'diagram'
+                        ? 'bg-brand text-brand-fg shadow-xs'
+                        : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
+                    )}
+                  >
+                    <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+                    Cycle Diagram
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={timelineView === 'list'}
+                    onClick={() => handleChangeTimelineView('list')}
+                    className={cn(
+                      'inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition cursor-pointer',
+                      timelineView === 'list'
+                        ? 'bg-brand text-brand-fg shadow-xs'
+                        : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
+                    )}
+                  >
+                    <List className="h-3.5 w-3.5" aria-hidden="true" />
+                    List
+                  </button>
+                </div>
+
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="min-h-8 px-2.5 text-xs"
+                  onClick={() => {
+                    setLogEventType('note');
+                    setLogEventPresetId('');
+                    setLogEventNotes('');
+                    setLogEventOpen(true);
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Log Event
+                </Button>
+              </div>
+            </div>
+
+            {timelineView === 'diagram' ? (
+              <PlantCycleDiagram
+                plant={plant}
+                events={events}
+                onEditEvent={(ev) => {
+                  setEditingEvent(ev);
+                  setEditEventNotes(ev.notes ?? '');
+                  setEditEventTime(toLocalDatetimeInputValue(new Date(ev.occurredAt)));
+                }}
+                onDeleteEvent={(id) => deleteEventMutation.mutate(id)}
+              />
+            ) : (
+              <div className="space-y-2">
+                {events.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className={cn(
+                      'flex items-start justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs',
+                      ev.eventType === 'issue'
+                        ? 'border-rose-300/70 bg-rose-50/70 dark:border-rose-500/35 dark:bg-rose-950/20'
+                        : 'border-border-subtle bg-bg',
+                    )}
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {ev.eventType === 'issue' ? (
+                          <Badge tone="rose">
+                            <AlertTriangle className="h-3 w-3" />
+                            Plant Issue
+                          </Badge>
+                        ) : (
+                          <span className="font-semibold text-fg">
+                            {formatEventLabel(ev.eventType)}
+                          </span>
+                        )}
+                        {ev.feedPresetSnapshot ? (
+                          <Badge tone="emerald">{ev.feedPresetSnapshot.name}</Badge>
+                        ) : null}
+                        {ev.toStage ? <Badge tone="violet">→ {ev.toStage}</Badge> : null}
+                        <span className="text-fg-muted">{formatRelativeTime(ev.occurredAt)}</span>
+                      </div>
+                      {ev.notes ? <p className="text-fg-muted">{ev.notes}</p> : null}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label="Edit event"
+                        onClick={() => {
+                          setEditingEvent(ev);
+                          setEditEventNotes(ev.notes ?? '');
+                          setEditEventTime(toLocalDatetimeInputValue(new Date(ev.occurredAt)));
+                        }}
+                        className="rounded-lg p-1 text-fg-muted hover:text-fg cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Delete event"
+                        onClick={() => deleteEventMutation.mutate(ev.id)}
+                        className="rounded-lg p-1 text-fg-muted hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {events.length === 0 ? (
+                  <EmptyState
+                    compact
+                    className="border-dashed bg-bg/40 shadow-none dark:shadow-none"
+                    icon={<Clock className="h-5 w-5" />}
+                    title="No events logged yet"
+                    description="Waterings, feedings, tent moves, notes, and plant issues will appear here automatically."
+                  />
+                ) : null}
+              </div>
+            )}
+          </Card>
+
           <Card className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-fg">Photos ({photos.length})</h2>
               <PhotoCaptureButton plantInstanceId={plant.id} label="Snap / Upload" size="sm" />
             </div>
             <PhotoGallery plantInstanceId={plant.id} photos={photos} />
-          </Card>
-
-          <Card className="space-y-3">
-            <h2 className="text-base font-semibold text-fg">Event Timeline ({events.length})</h2>
-            <div className="space-y-2">
-              {events.map((ev) => (
-                <div
-                  key={ev.id}
-                  className="flex items-start justify-between gap-3 rounded-xl border border-border-subtle bg-bg px-3.5 py-2.5 text-xs"
-                >
-                  <div className="space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold capitalize text-fg">
-                        {ev.eventType.replace('_', ' ')}
-                      </span>
-                      {ev.feedPresetSnapshot ? (
-                        <Badge tone="emerald">{ev.feedPresetSnapshot.name}</Badge>
-                      ) : null}
-                      {ev.toStage ? <Badge tone="violet">→ {ev.toStage}</Badge> : null}
-                      <span className="text-fg-muted">{formatRelativeTime(ev.occurredAt)}</span>
-                    </div>
-                    {ev.notes ? <p className="text-fg-muted">{ev.notes}</p> : null}
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label="Edit event"
-                      onClick={() => {
-                        setEditingEvent(ev);
-                        setEditEventNotes(ev.notes ?? '');
-                        setEditEventTime(toLocalDatetimeInputValue(new Date(ev.occurredAt)));
-                      }}
-                      className="rounded-lg p-1 text-fg-muted hover:text-fg cursor-pointer"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Delete event"
-                      onClick={() => deleteEventMutation.mutate(ev.id)}
-                      className="rounded-lg p-1 text-fg-muted hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-              {events.length === 0 ? (
-                <EmptyState
-                  compact
-                  className="border-dashed bg-bg/40 shadow-none dark:shadow-none"
-                  icon={<Clock className="h-5 w-5" />}
-                  title="No events logged yet"
-                  description="Waterings, feedings, tent moves, and stage transitions will appear here automatically."
-                />
-              ) : null}
-            </div>
           </Card>
         </div>
       ) : null}
@@ -991,6 +1140,78 @@ export function PlantDetailPage() {
             Save Event
           </Button>
         </div>
+      </ModalDialog>
+
+      {/* Quick Log Event Modal (Note, Plant Issue, Feed, Care) */}
+      <ModalDialog
+        open={logEventOpen}
+        onClose={() => setLogEventOpen(false)}
+        title={`Log Event — ${plant.displayName}`}
+        subtitle="Adds a timestamped marker to this plant's growth timeline"
+        variant="center"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            createQuickEventMutation.mutate();
+          }}
+          className="space-y-3"
+        >
+          <FormField label="Event Type">
+            <Select
+              value={logEventType}
+              onChange={(e) => setLogEventType(e.target.value as EventType)}
+            >
+              <option value="note">Note</option>
+              <option value="issue">Plant Issue / Alert</option>
+              <option value="feed">Feed</option>
+              <option value="water">Water</option>
+              <option value="defoliate_train">Defoliate / Train</option>
+              <option value="ipm_spray">IPM / Spray</option>
+            </Select>
+          </FormField>
+
+          {logEventType === 'feed' && presets.length > 0 ? (
+            <FormField label="Feed Preset (Optional)">
+              <Select
+                value={logEventPresetId}
+                onChange={(e) => setLogEventPresetId(e.target.value)}
+              >
+                <option value="">Custom / No preset</option>
+                {presets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                    {p.targetEc != null ? ` (EC ${p.targetEc})` : ''}
+                  </option>
+                ))}
+              </Select>
+            </FormField>
+          ) : null}
+
+          <FormField
+            label={logEventType === 'issue' ? 'Issue Details' : 'Notes'}
+            helperText={
+              logEventType === 'issue'
+                ? 'e.g., Slight tip burn on upper fans, lowered EC to 1.5'
+                : undefined
+            }
+          >
+            <Textarea
+              rows={3}
+              value={logEventNotes}
+              onChange={(e) => setLogEventNotes(e.target.value)}
+              placeholder={
+                logEventType === 'issue'
+                  ? 'Describe deficiency, stress, or pest observation...'
+                  : 'Optional context note...'
+              }
+            />
+          </FormField>
+
+          <Button type="submit" className="w-full" disabled={createQuickEventMutation.isPending}>
+            Save {formatEventLabel(logEventType)}
+          </Button>
+        </form>
       </ModalDialog>
 
       {/* Delete Plant Modal */}

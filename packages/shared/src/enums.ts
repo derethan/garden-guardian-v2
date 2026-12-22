@@ -49,6 +49,7 @@ export const EVENT_TYPES = [
   'move_zone',
   'stage_change',
   'clone_taken',
+  'issue',
   'note',
   'photo',
 ] as const;
