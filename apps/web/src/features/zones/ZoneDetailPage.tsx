@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, Droplets, FlaskConical, QrCode } from 'lucide-react';
 import { computeFloweringDays } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
-import { Badge, Button, Card, stageTone } from '../../components/ui/primitives';
+import { Badge, Button, Card, EmptyState, stageTone } from '../../components/ui/primitives';
 import { ZoneBatchActionSheet } from './ZoneBatchActionSheet';
 
 export function ZoneDetailPage() {
@@ -71,37 +71,52 @@ export function ZoneDetailPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {plants.map((plant) => {
-          const flowerDays = computeFloweringDays(plant);
-          return (
-            <Link key={plant.id} to={`/plants/${plant.id}`}>
-              <Card className="transition hover:border-brand-border">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="font-semibold text-fg">{plant.displayName}</div>
-                    <div className="text-xs text-fg-muted">
-                      {plant.cultivarName} · {plant.phenotypeCode} · Gen {plant.generation}
+      {plants.length === 0 ? (
+        <EmptyState
+          icon={<FlaskConical className="h-6 w-6" />}
+          title={`No active plants in ${zone.name}`}
+          description="Move an existing plant into this zone or add a new plant from the Plants page."
+          action={
+            <Link to="/plants">
+              <Button size="sm" variant="secondary">
+                Go to Plants
+              </Button>
+            </Link>
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {plants.map((plant) => {
+            const flowerDays = computeFloweringDays(plant);
+            return (
+              <Link key={plant.id} to={`/plants/${plant.id}`}>
+                <Card className="transition hover:border-brand-border">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-fg">{plant.displayName}</div>
+                      <div className="text-xs text-fg-muted">
+                        {plant.cultivarName} · {plant.phenotypeCode} · Gen {plant.generation}
+                      </div>
                     </div>
-                  </div>
-                  <Badge tone={stageTone(plant.stage)}>
-                    {plant.stage}
-                    {plant.stage === 'flower' && flowerDays !== null ? ` D${flowerDays}` : ''}
-                  </Badge>
-                </div>
-                {plant.activeTagCode ? (
-                  <div className="mt-2.5">
-                    <Badge tone="emerald" className="font-mono">
-                      <QrCode className="h-3 w-3" />
-                      {plant.activeTagCode}
+                    <Badge tone={stageTone(plant.stage)}>
+                      {plant.stage}
+                      {plant.stage === 'flower' && flowerDays !== null ? ` D${flowerDays}` : ''}
                     </Badge>
                   </div>
-                ) : null}
-              </Card>
-            </Link>
-          );
-        })}
-      </div>
+                  {plant.activeTagCode ? (
+                    <div className="mt-2.5">
+                      <Badge tone="emerald" className="font-mono">
+                        <QrCode className="h-3 w-3" />
+                        {plant.activeTagCode}
+                      </Badge>
+                    </div>
+                  ) : null}
+                </Card>
+              </Link>
+            );
+          })}
+        </div>
+      )}
 
       {batchType ? (
         <ZoneBatchActionSheet

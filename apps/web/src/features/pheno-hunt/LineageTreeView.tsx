@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { GitBranch, QrCode } from 'lucide-react';
 import type { LineageTreeNode } from '@gg/shared';
-import { Badge, stageTone, verdictTone } from '../../components/ui/primitives';
+import { Badge, EmptyState, stageTone, verdictTone } from '../../components/ui/primitives';
 
 interface LineageTreeViewProps {
   nodes: LineageTreeNode[];
@@ -75,9 +75,13 @@ function LineageNodeCard({
 export function LineageTreeView({ nodes, currentPlantId }: LineageTreeViewProps) {
   if (nodes.length === 0) {
     return (
-      <p className="py-6 text-center text-xs text-fg-muted">
-        No lineage nodes recorded for this phenotype yet.
-      </p>
+      <EmptyState
+        compact
+        className="border-dashed bg-bg/40 shadow-none dark:shadow-none"
+        icon={<GitBranch className="h-5 w-5" />}
+        title="No lineage tree recorded yet"
+        description="Clones taken from this plant will branch out here across generations."
+      />
     );
   }
 

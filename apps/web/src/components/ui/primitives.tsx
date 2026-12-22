@@ -237,6 +237,49 @@ export function FormAlert({
   );
 }
 
+export function EmptyState({
+  icon,
+  title,
+  description,
+  action,
+  compact = false,
+  className,
+}: {
+  icon: ReactNode;
+  title: string;
+  description?: ReactNode;
+  action?: ReactNode;
+  compact?: boolean;
+  className?: string;
+}) {
+  return (
+    <Card
+      className={cn(
+        'flex flex-col items-center justify-center text-center',
+        compact ? 'px-4 py-7' : 'px-6 py-12',
+        className,
+      )}
+    >
+      <div
+        aria-hidden="true"
+        className={cn(
+          'flex items-center justify-center rounded-2xl border border-brand-border/80 bg-brand-subtle text-brand-text shadow-xs',
+          compact ? 'mb-3 h-11 w-11' : 'mb-4 h-14 w-14',
+        )}
+      >
+        {icon}
+      </div>
+      <h3 className={cn('font-semibold text-fg', compact ? 'text-sm' : 'text-base')}>{title}</h3>
+      {description ? (
+        <p className="mt-1 max-w-sm text-xs leading-relaxed text-fg-muted">{description}</p>
+      ) : null}
+      {action ? (
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">{action}</div>
+      ) : null}
+    </Card>
+  );
+}
+
 export function verdictTone(verdict: string): BadgeTone {
   switch (verdict) {
     case 'keeper':

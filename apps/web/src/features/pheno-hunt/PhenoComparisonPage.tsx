@@ -5,7 +5,7 @@ import { Award, Image as ImageIcon, Sprout, Unlink } from 'lucide-react';
 import { toast } from 'sonner';
 import { PHENO_VERDICTS, type PhenoVerdict } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
-import { Badge, Button, Card, Select, verdictTone } from '../../components/ui/primitives';
+import { Badge, Button, Card, EmptyState, Select, verdictTone } from '../../components/ui/primitives';
 
 type SortKey = 'overall' | 'yield' | 'flower' | 'code';
 
@@ -307,10 +307,12 @@ export function PhenoComparisonPage() {
           ))}
 
           {sorted.length === 0 ? (
-            <Card className="col-span-full py-12 text-center text-sm text-fg-muted">
-              <Sprout className="mx-auto mb-2 h-6 w-6 text-brand/60" />
-              No phenotypes match the selected filters.
-            </Card>
+            <EmptyState
+              className="col-span-full"
+              icon={<Sprout className="h-6 w-6" />}
+              title="No phenotypes to compare"
+              description="Try adjusting your cultivar, run, or verdict filters—or score your active plants under Evaluation."
+            />
           ) : null}
         </div>
       )}

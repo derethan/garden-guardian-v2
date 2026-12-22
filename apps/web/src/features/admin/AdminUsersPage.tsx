@@ -16,6 +16,7 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   FormAlert,
   FormField,
   Input,
@@ -434,9 +435,11 @@ export function AdminUsersPage() {
             );
           })}
           {households.length === 0 ? (
-            <Card className="py-10 text-center text-sm text-fg-muted">
-              No household grow scopes found.
-            </Card>
+            <EmptyState
+              icon={<Home className="h-6 w-6" />}
+              title="No household grow scopes yet"
+              description="Households let multiple users share tents, plants, and pheno hunts."
+            />
           ) : null}
         </div>
       )}

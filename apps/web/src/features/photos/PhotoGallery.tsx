@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Save, Trash2 } from 'lucide-react';
+import { Camera, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { PlantPhoto } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
 import { formatRelativeTime } from '../../lib/cn';
 import { ModalDialog } from '../../components/ui/ModalDialog';
-import { Button, Input } from '../../components/ui/primitives';
+import { Button, EmptyState, Input } from '../../components/ui/primitives';
 
 interface PhotoGalleryProps {
   plantInstanceId: string;
@@ -43,10 +43,13 @@ export function PhotoGallery({ plantInstanceId, photos }: PhotoGalleryProps) {
 
   if (photos.length === 0) {
     return (
-      <p className="py-4 text-center text-xs text-fg-muted">
-        No photos yet. Tap <strong>Add Photo</strong> to snap or upload (EXIF metadata is stripped
-        automatically).
-      </p>
+      <EmptyState
+        compact
+        className="border-dashed bg-bg/40 shadow-none dark:shadow-none"
+        icon={<Camera className="h-5 w-5" />}
+        title="No photos captured yet"
+        description="Tap Snap / Upload above to add progress or trichome photos. EXIF/GPS metadata is stripped automatically."
+      />
     );
   }
 

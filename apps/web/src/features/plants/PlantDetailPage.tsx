@@ -47,6 +47,7 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   FormAlert,
   FormField,
   Input,
@@ -794,7 +795,13 @@ export function PlantDetailPage() {
                 </div>
               ))}
               {events.length === 0 ? (
-                <p className="py-4 text-center text-xs text-fg-muted">No events logged yet.</p>
+                <EmptyState
+                  compact
+                  className="border-dashed bg-bg/40 shadow-none dark:shadow-none"
+                  icon={<Clock className="h-5 w-5" />}
+                  title="No events logged yet"
+                  description="Waterings, feedings, tent moves, and stage transitions will appear here automatically."
+                />
               ) : null}
             </div>
           </Card>

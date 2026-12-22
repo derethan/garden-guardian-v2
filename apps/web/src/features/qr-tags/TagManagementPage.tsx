@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import type { QrTag } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
 import { ModalDialog } from '../../components/ui/ModalDialog';
-import { Badge, Button, Card, Input } from '../../components/ui/primitives';
+import { Badge, Button, Card, EmptyState, Input } from '../../components/ui/primitives';
 
 export function TagManagementPage() {
   const { repository, mode } = useRepository();
@@ -157,72 +157,104 @@ export function TagManagementPage() {
             ))}
           </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {visible.map((item) => (
-              <Card
-                key={item.tag.id}
-                className="flex items-center justify-between gap-2 transition hover:border-brand-border"
-              >
-                <Link
-                  to={`/t/${encodeURIComponent(item.tag.tagCode)}`}
-                  className="flex min-w-0 flex-1 items-center gap-3"
-                >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-subtle text-brand-text">
-                    <QrCode className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm font-bold text-fg">
-                        {item.tag.tagCode}
-                      </span>
-                      {item.tag.label ? (
-                        <span className="truncate text-xs text-brand-text">{item.tag.label}</span>
-                      ) : null}
-                    </div>
-                    <div className="truncate text-xs text-fg-muted">
-                      {item.activePlant
-                        ? `${item.activePlant.displayName} · ${item.activePlant.zoneName}`
-                        : `Unassigned · ${item.historyCount} past run${
-                            item.historyCount === 1 ? '' : 's'
-                          }`}
-                    </div>
-                  </div>
-                </Link>
-                <div className="flex shrink-0 items-center gap-1">
-                  <Badge tone={item.activePlant ? 'emerald' : 'amber'}>
-                    {item.activePlant ? item.activePlant.stage : 'Free'}
-                  </Badge>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-8 w-8"
-                    aria-label={`Edit ${item.tag.tagCode}`}
-                    onClick={() => {
-                      setEditingTag(item.tag);
-                      setEditLabel(item.tag.label ?? '');
-                    }}
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
+          {visible.length === 0 ? (
+            <EmptyState
+              icon={<QrCode className="h-6 w-6" />}
+              title={
+                tags.length === 0
+                  ? 'No QR tags generated yet'
+                  : filter === 'assigned'
+                    ? 'No assigned QR tags'
+                    : 'No unassigned QR tags'
+              }
+              description={
+                tags.length === 0
+                  ? 'Batch-generate numbered pot stakes so you can scan any plant with your phone for 1-tap logging.'
+                  : filter === 'assigned'
+                    ? 'Scan or open any free tag to link it to an active plant.'
+                    : 'All of your QR tags are currently assigned to plants. Generate another batch whenever you need more.'
+              }
+              action={
+                tags.length === 0 || filter === 'unassigned' ? (
+                  <Button size="sm" onClick={() => setBatchOpen(true)}>
+                    <Plus className="h-4 w-4" />
+                    Batch Generate
                   </Button>
-                  {!item.activePlant ? (
+                ) : (
+                  <Button size="sm" variant="secondary" onClick={() => setFilter('all')}>
+                    Show All Tags
+                  </Button>
+                )
+              }
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {visible.map((item) => (
+                <Card
+                  key={item.tag.id}
+                  className="flex items-center justify-between gap-2 transition hover:border-brand-border"
+                >
+                  <Link
+                    to={`/t/${encodeURIComponent(item.tag.tagCode)}`}
+                    className="flex min-w-0 flex-1 items-center gap-3"
+                  >
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-subtle text-brand-text">
+                      <QrCode className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-sm font-bold text-fg">
+                          {item.tag.tagCode}
+                        </span>
+                        {item.tag.label ? (
+                          <span className="truncate text-xs text-brand-text">{item.tag.label}</span>
+                        ) : null}
+                      </div>
+                      <div className="truncate text-xs text-fg-muted">
+                        {item.activePlant
+                          ? `${item.activePlant.displayName} · ${item.activePlant.zoneName}`
+                          : `Unassigned · ${item.historyCount} past run${
+                              item.historyCount === 1 ? '' : 's'
+                            }`}
+                      </div>
+                    </div>
+                  </Link>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Badge tone={item.activePlant ? 'emerald' : 'amber'}>
+                      {item.activePlant ? item.activePlant.stage : 'Free'}
+                    </Badge>
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="h-8 w-8 text-rose-700 dark:text-rose-300"
-                      aria-label={`Delete ${item.tag.tagCode}`}
+                      className="h-8 w-8"
+                      aria-label={`Edit ${item.tag.tagCode}`}
                       onClick={() => {
-                        if (window.confirm(`Delete unassigned tag ${item.tag.tagCode}?`)) {
-                          deleteTagMutation.mutate(item.tag.id);
-                        }
+                        setEditingTag(item.tag);
+                        setEditLabel(item.tag.label ?? '');
                       }}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Pencil className="h-3.5 w-3.5" />
                     </Button>
-                  ) : null}
-                </div>
-              </Card>
-            ))}
-          </div>
+                    {!item.activePlant ? (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-rose-700 dark:text-rose-300"
+                        aria-label={`Delete ${item.tag.tagCode}`}
+                        onClick={() => {
+                          if (window.confirm(`Delete unassigned tag ${item.tag.tagCode}?`)) {
+                            deleteTagMutation.mutate(item.tag.id);
+                          }
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    ) : null}
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
         </>
       )}
 

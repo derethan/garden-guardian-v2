@@ -50,6 +50,7 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   FormAlert,
   FormField,
   Input,
@@ -645,20 +646,27 @@ export function PlantsListPage() {
       {isLoading ? (
         <Card className="h-32 animate-pulse" />
       ) : filteredPlants.length === 0 ? (
-        <Card className="py-10 text-center text-sm text-fg-muted">
-          <Sprout className="mx-auto mb-2 h-6 w-6 text-brand/60" />
-          <p>No plants match your current filter.</p>
-          {hasActiveFilters ? (
-            <Button
-              size="sm"
-              variant="secondary"
-              className="mt-3"
-              onClick={handleResetFilters}
-            >
-              Reset filters
-            </Button>
-          ) : null}
-        </Card>
+        <EmptyState
+          icon={<Sprout className="h-6 w-6" />}
+          title={hasActiveFilters ? 'No matching plants' : 'No active plants yet'}
+          description={
+            hasActiveFilters
+              ? 'Try clearing your search or switching category/status filters.'
+              : 'Add your first seed, mother, or clone to start tracking stages, photos, and pheno scores.'
+          }
+          action={
+            hasActiveFilters ? (
+              <Button size="sm" variant="secondary" onClick={handleResetFilters}>
+                Reset Filters
+              </Button>
+            ) : (
+              <Button size="sm" onClick={() => setCreateOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Add Plant
+              </Button>
+            )
+          }
+        />
       ) : viewMode === 'compact' ? (
         /* 1-Line Condensed View */
         <Card className="divide-y divide-border-subtle overflow-hidden p-0">

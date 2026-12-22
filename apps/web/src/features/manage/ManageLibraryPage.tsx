@@ -30,6 +30,7 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   FormAlert,
   FormField,
   Input,
@@ -506,6 +507,19 @@ export function ManageLibraryPage() {
       </div>
 
       {tab === 'cultivars' ? (
+        cultivars.length === 0 ? (
+          <EmptyState
+            icon={<Dna className="h-6 w-6" />}
+            title="No cultivars in your vault yet"
+            description="Add your first strain with optional breeder and seed-pack baselines to inherit down to phenotypes and clones."
+            action={
+              <Button size="sm" onClick={() => openCultivar(null)}>
+                <Plus className="h-4 w-4" />
+                New Cultivar
+              </Button>
+            }
+          />
+        ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {cultivars.map((c) => {
             const phenoCount = phenotypes.filter((p) => p.cultivarId === c.id).length;
@@ -586,9 +600,44 @@ export function ManageLibraryPage() {
             );
           })}
         </div>
+        )
       ) : null}
 
       {tab === 'phenotypes' ? (
+        phenotypes.length === 0 ? (
+          <EmptyState
+            icon={<Sparkles className="h-6 w-6" />}
+            title="No phenotypes tracked yet"
+            description={
+              cultivars.length > 0
+                ? 'Create an individual phenotype or batch-generate numbered codes for a full seed pack.'
+                : 'Add a cultivar first, then create individual or batch phenotypes for each seed expression.'
+            }
+            action={
+              cultivars.length > 0 ? (
+                <>
+                  <Button size="sm" onClick={() => openPheno(null, { mode: 'single' })}>
+                    <Plus className="h-4 w-4" />
+                    New Phenotype
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => openPheno(null, { mode: 'batch' })}
+                  >
+                    <Layers className="h-4 w-4" />
+                    Seed Pack Batch
+                  </Button>
+                </>
+              ) : (
+                <Button size="sm" onClick={() => setTab('cultivars')}>
+                  <Dna className="h-4 w-4" />
+                  Go to Cultivars
+                </Button>
+              )
+            }
+          />
+        ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {phenotypes.map((p) => {
             const cult = cultivars.find((c) => c.id === p.cultivarId);
@@ -667,9 +716,23 @@ export function ManageLibraryPage() {
             );
           })}
         </div>
+        )
       ) : null}
 
       {tab === 'runs' ? (
+        runs.length === 0 ? (
+          <EmptyState
+            icon={<Calendar className="h-6 w-6" />}
+            title="No grow runs yet"
+            description="Group plants into seasonal or cycle-based grow runs to compare yields and scores side-by-side."
+            action={
+              <Button size="sm" onClick={() => openRun(null)}>
+                <Plus className="h-4 w-4" />
+                New Grow Run
+              </Button>
+            }
+          />
+        ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {runs.map((r) => (
             <Card key={r.id} className="flex items-start justify-between gap-3">
@@ -712,6 +775,7 @@ export function ManageLibraryPage() {
             </Card>
           ))}
         </div>
+        )
       ) : null}
 
       {/* Cultivar Modal */}

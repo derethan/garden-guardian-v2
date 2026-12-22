@@ -21,6 +21,7 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   FormAlert,
   FormField,
   Input,
@@ -189,6 +190,29 @@ export function ZonesPage() {
             <Card key={i} className="h-36 animate-pulse" />
           ))}
         </div>
+      ) : visibleZones.length === 0 ? (
+        <EmptyState
+          icon={<FolderKanban className="h-6 w-6" />}
+          title={archivedCount > 0 ? 'No active grow zones' : 'No grow zones yet'}
+          description={
+            archivedCount > 0
+              ? 'All of your grow zones are currently archived. Restore one or create a new tent/zone.'
+              : 'Create your first tent, dome, or drying room to organize plants and log 1-tap batch waterings.'
+          }
+          action={
+            <>
+              <Button size="sm" onClick={() => openZoneModal(null)}>
+                <Plus className="h-4 w-4" />
+                Add Zone
+              </Button>
+              {archivedCount > 0 ? (
+                <Button size="sm" variant="secondary" onClick={() => setShowArchived(true)}>
+                  Show Archived ({archivedCount})
+                </Button>
+              ) : null}
+            </>
+          }
+        />
       ) : (
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           {visibleZones.map((zone) => {
