@@ -10,6 +10,8 @@ import {
   deriveStageMilestones,
   formatPhenoCode,
   formatTagCode,
+  groupPlantsByLineage,
+  normalizePhenoVerdict,
   parseTagCodeFromScan,
   resolveInheritedGeneticProfile,
   suggestNextPhenoCode,
@@ -625,5 +627,80 @@ describe('computeGrowthProjection', () => {
     expect(noTargetProj.hasBreederTargets).toBe(false);
     expect(noTargetProj.harvestWindow).toBeNull();
     expect(noTargetProj.headline).toBe('Flower Day 20');
+  });
+});
+
+describe('normalizePhenoVerdict and groupPlantsByLineage', () => {
+  it('normalizes legacy mother verdict to keeper and unknown values to evaluating', () => {
+    expect(normalizePhenoVerdict('mother')).toBe('keeper');
+    expect(normalizePhenoVerdict('keeper')).toBe('keeper');
+    expect(normalizePhenoVerdict('cull')).toBe('cull');
+    expect(normalizePhenoVerdict('evaluating')).toBe('evaluating');
+    expect(normalizePhenoVerdict('unknown')).toBe('evaluating');
+    expect(normalizePhenoVerdict(null)).toBe('evaluating');
+  });
+
+  it('groups multi-generation relatives into families and separates standalone plants', () => {
+    const mother = makePlantSummary({
+      id: 'mom-1',
+      phenotypeId: 'pheno-ww',
+      cultivarName: 'WW x BB',
+      phenotypeCode: 'WWB-01',
+      phenotypeVerdict: 'keeper',
+      parentInstanceId: 'seed-0',
+      originType: 'clone',
+      generation: 1,
+      role: 'mother',
+      displayName: 'WWB-01 Mother',
+    });
+    const clone1 = makePlantSummary({
+      id: 'clone-1',
+      phenotypeId: 'pheno-ww',
+      cultivarName: 'WW x BB',
+      phenotypeCode: 'WWB-01',
+      phenotypeVerdict: 'keeper',
+      parentInstanceId: 'mom-1',
+      originType: 'clone',
+      generation: 2,
+      role: 'production',
+      displayName: 'WWB-01 Cut #1',
+    });
+    const clone2 = makePlantSummary({
+      id: 'clone-2',
+      phenotypeId: 'pheno-ww',
+      cultivarName: 'WW x BB',
+      phenotypeCode: 'WWB-01',
+      phenotypeVerdict: 'keeper',
+      parentInstanceId: 'mom-1',
+      originType: 'clone',
+      generation: 2,
+      role: 'production',
+      displayName: 'WWB-01 Cut #2',
+    });
+    const solo = makePlantSummary({
+      id: 'solo-1',
+      phenotypeId: 'pheno-solo',
+      cultivarName: 'Solo Strain',
+      phenotypeCode: 'SOL-01',
+      parentInstanceId: null,
+      generation: 0,
+      role: 'hunt',
+      displayName: 'Solo Seed #1',
+    });
+
+    const grouped = groupPlantsByLineage([clone2, solo, mother, clone1]);
+    expect(grouped.standalone.map((p) => p.id)).toEqual(['solo-1']);
+    expect(grouped.families).toHaveLength(1);
+
+    const fam = grouped.families[0]!;
+    expect(fam.phenotypeCode).toBe('WWB-01');
+    expect(fam.totalCount).toBe(3);
+    expect(fam.minGeneration).toBe(1);
+    expect(fam.maxGeneration).toBe(2);
+    expect(fam.motherCount).toBe(1);
+    expect(fam.hasArchivedAncestor).toBe(true);
+    expect(fam.roots).toHaveLength(1);
+    expect(fam.roots[0]!.plant.id).toBe('mom-1');
+    expect(fam.roots[0]!.children.map((c) => c.plant.id)).toEqual(['clone-1', 'clone-2']);
   });
 });

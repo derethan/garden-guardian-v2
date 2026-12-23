@@ -1,6 +1,7 @@
 import type { PlantSummary } from '@gg/shared';
 
 export type PlantsViewMode = 'cards' | 'compact';
+export type PlantsGroupMode = 'lineage' | 'flat';
 
 export type PlantQuickCategory =
   | 'all'
@@ -11,6 +12,7 @@ export type PlantQuickCategory =
   | 'backups';
 
 export const PLANTS_VIEW_STORAGE_KEY = 'gg_v2_plants_view';
+export const PLANTS_GROUP_STORAGE_KEY = 'gg_v2_plants_group_mode';
 
 export const PLANT_QUICK_CATEGORIES: ReadonlyArray<{
   key: PlantQuickCategory;
@@ -47,6 +49,30 @@ export function writeStoredPlantsView(
   try {
     const store = storage === undefined ? window.localStorage : storage;
     store?.setItem(PLANTS_VIEW_STORAGE_KEY, mode);
+  } catch {
+    // Ignore storage errors (e.g. private browsing restrictions)
+  }
+}
+
+export function readStoredPlantsGroupMode(
+  storage?: Pick<Storage, 'getItem'> | null,
+): PlantsGroupMode {
+  try {
+    const store = storage === undefined ? window.localStorage : storage;
+    const raw = store?.getItem(PLANTS_GROUP_STORAGE_KEY);
+    return raw === 'flat' || raw === 'lineage' ? raw : 'lineage';
+  } catch {
+    return 'lineage';
+  }
+}
+
+export function writeStoredPlantsGroupMode(
+  mode: PlantsGroupMode,
+  storage?: Pick<Storage, 'setItem'> | null,
+): void {
+  try {
+    const store = storage === undefined ? window.localStorage : storage;
+    store?.setItem(PLANTS_GROUP_STORAGE_KEY, mode);
   } catch {
     // Ignore storage errors (e.g. private browsing restrictions)
   }

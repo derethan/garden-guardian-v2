@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
   Clock,
+  Crown,
   Droplets,
   FlaskConical,
   Leaf,
@@ -34,6 +35,8 @@ import {
   Input,
   Select,
   Textarea,
+  getGenerationVisuals,
+  roleTone,
   stageTone,
   verdictTone,
 } from '../../components/ui/primitives';
@@ -233,7 +236,19 @@ export function TagResolverPage() {
                   {plant.stage}
                   {plant.stage === 'flower' && flowerDays !== null ? ` Day ${flowerDays}` : ''}
                 </Badge>
-                <Badge tone={verdictTone(plant.phenotypeVerdict)}>{plant.phenotypeVerdict}</Badge>
+                <Badge tone={roleTone(plant.role)}>
+                  {plant.role === 'mother' ? <Crown className="h-3 w-3" /> : null}
+                  {plant.role}
+                </Badge>
+                <Badge tone={getGenerationVisuals(plant.generation).badgeTone}>
+                  {getGenerationVisuals(plant.generation).label}
+                </Badge>
+                <Badge
+                  tone={verdictTone(plant.phenotypeVerdict)}
+                  title={`Phenotype verdict: ${plant.phenotypeVerdict}`}
+                >
+                  {plant.phenotypeVerdict}
+                </Badge>
               </div>
               <h1 className="mt-2 truncate text-xl font-bold text-fg">{plant.displayName}</h1>
               <p className="text-xs text-fg-muted">

@@ -35,7 +35,6 @@ export const plantStatusSchema = z.enum(PLANT_STATUSES);
 export const PHENO_VERDICTS = [
   'evaluating',
   'keeper',
-  'mother',
   'cull',
 ] as const;
 export type PhenoVerdict = (typeof PHENO_VERDICTS)[number];

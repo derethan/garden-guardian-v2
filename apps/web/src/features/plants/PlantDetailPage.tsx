@@ -68,6 +68,8 @@ import {
   Input,
   Select,
   Textarea,
+  getGenerationVisuals,
+  roleTone,
   stageTone,
   verdictTone,
 } from '../../components/ui/primitives';
@@ -294,7 +296,19 @@ export function PlantDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['plants'] });
       queryClient.invalidateQueries({ queryKey: ['zones'] });
       queryClient.invalidateQueries({ queryKey: ['events', plantId] });
-      toast.success(`Stage updated to ${toStage}`);
+      if (toStage === 'flower' && plant?.role === 'mother') {
+        toast.info('Mother flipped to Flower — retire role to Production?', {
+          duration: 10000,
+          action: {
+            label: 'Set Production',
+            onClick: () => {
+              quickPatchPlantMutation.mutate({ role: 'production' });
+            },
+          },
+        });
+      } else {
+        toast.success(`Stage updated to ${toStage}`);
+      }
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : 'Failed to change stage'),
   });
@@ -599,15 +613,26 @@ export function PlantDetailPage() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-1.5">
+              <Badge tone={getGenerationVisuals(plant.generation).badgeTone}>
+                {getGenerationVisuals(plant.generation).label}
+              </Badge>
               <Badge tone={stageTone(plant.stage)}>
                 {plant.stage}
                 {plant.stage === 'flower' && flowerDays !== null ? ` Day ${flowerDays}` : ''}
               </Badge>
+              <Badge tone={roleTone(plant.role)}>
+                {plant.role === 'mother' ? <Crown className="h-3 w-3" /> : null}
+                {plant.role}
+              </Badge>
               {plant.status !== 'active' ? (
                 <Badge tone={statusTone}>{plant.status}</Badge>
               ) : null}
-              <Badge tone={verdictTone(plant.phenotypeVerdict)}>{plant.phenotypeVerdict}</Badge>
-              <Badge>Gen {plant.generation}</Badge>
+              <Badge
+                tone={verdictTone(plant.phenotypeVerdict)}
+                title={`Phenotype verdict: ${plant.phenotypeVerdict}`}
+              >
+                {plant.phenotypeVerdict}
+              </Badge>
               {plant.activeTagCode ? (
                 <Link to={`/t/${encodeURIComponent(plant.activeTagCode)}`}>
                   <Badge tone="emerald" className="font-mono">

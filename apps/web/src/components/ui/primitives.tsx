@@ -284,13 +284,76 @@ export function verdictTone(verdict: string): BadgeTone {
   switch (verdict) {
     case 'keeper':
       return 'emerald';
-    case 'mother':
-      return 'violet';
     case 'cull':
       return 'rose';
     default:
       return 'amber';
   }
+}
+
+export function roleTone(role: string): BadgeTone {
+  switch (role) {
+    case 'mother':
+      return 'violet';
+    case 'production':
+      return 'emerald';
+    case 'hunt':
+      return 'sky';
+    case 'backup':
+      return 'amber';
+    default:
+      return 'neutral';
+  }
+}
+
+export interface GenerationVisuals {
+  badgeTone: BadgeTone;
+  railBorderClass: string;
+  cardAccentClass: string;
+  cardTitleClass: string;
+  compactTitleClass: string;
+  label: string;
+}
+
+export function getGenerationVisuals(generation: number): GenerationVisuals {
+  if (generation <= 0) {
+    return {
+      badgeTone: 'emerald',
+      railBorderClass: 'border-l-emerald-500/70 dark:border-l-emerald-400/60',
+      cardAccentClass: 'border-l-[3px] border-l-emerald-500/70 dark:border-l-emerald-400/60',
+      cardTitleClass: 'text-base font-bold',
+      compactTitleClass: 'text-sm font-bold',
+      label: 'Gen 0',
+    };
+  }
+  if (generation === 1) {
+    return {
+      badgeTone: 'sky',
+      railBorderClass: 'border-l-sky-500/70 dark:border-l-sky-400/60',
+      cardAccentClass: 'border-l-[3px] border-l-sky-500/70 dark:border-l-sky-400/60',
+      cardTitleClass: 'text-[15px] font-semibold',
+      compactTitleClass: 'text-sm font-semibold',
+      label: 'Gen 1',
+    };
+  }
+  if (generation === 2) {
+    return {
+      badgeTone: 'violet',
+      railBorderClass: 'border-l-violet-500/70 dark:border-l-violet-400/60',
+      cardAccentClass: 'border-l-[3px] border-l-violet-500/70 dark:border-l-violet-400/60',
+      cardTitleClass: 'text-sm font-semibold',
+      compactTitleClass: 'text-[13px] font-medium',
+      label: 'Gen 2',
+    };
+  }
+  return {
+    badgeTone: 'amber',
+    railBorderClass: 'border-l-amber-500/70 dark:border-l-amber-400/60',
+    cardAccentClass: 'border-l-[3px] border-l-amber-500/70 dark:border-l-amber-400/60',
+    cardTitleClass: 'text-sm font-medium',
+    compactTitleClass: 'text-[13px] font-medium',
+    label: `Gen ${generation}`,
+  };
 }
 
 export function stageTone(stage: string): BadgeTone {

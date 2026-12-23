@@ -1,10 +1,10 @@
 import { and, desc, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 import {
+  normalizePhenoVerdict,
   resolveInheritedGeneticProfile,
   type GeneticProfile,
   type InheritedProfileLayer,
   type OriginType,
-  type PhenoVerdict,
   type PlantFilter,
   type PlantRole,
   type PlantSex,
@@ -150,7 +150,7 @@ export async function fetchPlantSummaries(
       cultivarId: cultivar.id,
       cultivarName: cultivar.name,
       phenotypeCode: phenotype.code,
-      phenotypeVerdict: phenotype.verdict as PhenoVerdict,
+      phenotypeVerdict: normalizePhenoVerdict(phenotype.verdict),
       zoneName: zone.name,
       spaceId: space.id,
       spaceName: space.name,

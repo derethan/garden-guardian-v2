@@ -312,7 +312,7 @@ export function PhenoEvaluationForm({ plant }: PhenoEvaluationFormProps) {
             </Button>
           </div>
         </div>
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           {PHENO_VERDICTS.map((v) => {
             const isSelected = plant.phenotypeVerdict === v;
             return (
@@ -341,9 +341,11 @@ export function PhenoEvaluationForm({ plant }: PhenoEvaluationFormProps) {
           <p className="flex items-start gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50/70 px-2.5 py-1.5 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/25 dark:text-amber-200/90">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
             <span>
-              Changing verdict updates phenotype{' '}
-              <strong className="font-mono">{plant.phenotypeCode}</strong> across all plants sharing
-              it. Selecting <strong>Cull</strong> also marks this plant&apos;s status as culled.
+              Verdict applies to phenotype{' '}
+              <strong className="font-mono">{plant.phenotypeCode}</strong> genetics across all
+              clones. To designate an individual plant as a <strong>Mother</strong>, use the{' '}
+              <strong>Role</strong> selector above. Selecting <strong>Cull</strong> also marks this
+              plant&apos;s status as culled.
             </span>
           </p>
         )}

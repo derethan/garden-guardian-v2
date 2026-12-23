@@ -107,7 +107,7 @@ export function createBotanicalDemoState(): DemoStoreState {
         id: 'ph-sg03',
         cultivarId: 'cult-sg',
         code: 'SG-03',
-        verdict: 'mother',
+        verdict: 'keeper',
         notes: 'Super sweet citrusy clusters, roots from suckers in 7 days',
         createdAt: t60,
         updatedAt: t1,

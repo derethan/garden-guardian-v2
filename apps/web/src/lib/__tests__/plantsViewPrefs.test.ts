@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PLANTS_GROUP_STORAGE_KEY,
   PLANTS_VIEW_STORAGE_KEY,
   countPlantsByCategory,
   isValidPlantCategory,
   matchesPlantCategory,
+  readStoredPlantsGroupMode,
   readStoredPlantsView,
+  writeStoredPlantsGroupMode,
   writeStoredPlantsView,
 } from '../plantsViewPrefs';
 
@@ -47,6 +50,24 @@ describe('plantsViewPrefs helpers', () => {
     };
     expect(readStoredPlantsView(throwing)).toBe('cards');
     expect(() => writeStoredPlantsView('compact', throwing)).not.toThrow();
+    expect(readStoredPlantsGroupMode(throwing)).toBe('lineage');
+    expect(() => writeStoredPlantsGroupMode('flat', throwing)).not.toThrow();
+  });
+
+  it('reads and persists per-device plants group mode safely', () => {
+    const store = createMemoryStorage();
+    expect(readStoredPlantsGroupMode(store)).toBe('lineage');
+
+    writeStoredPlantsGroupMode('flat', store);
+    expect(store.getItem(PLANTS_GROUP_STORAGE_KEY)).toBe('flat');
+    expect(readStoredPlantsGroupMode(store)).toBe('flat');
+
+    writeStoredPlantsGroupMode('lineage', store);
+    expect(readStoredPlantsGroupMode(store)).toBe('lineage');
+
+    expect(
+      readStoredPlantsGroupMode(createMemoryStorage({ [PLANTS_GROUP_STORAGE_KEY]: 'invalid' })),
+    ).toBe('lineage');
   });
 
   it('validates quick category keys', () => {

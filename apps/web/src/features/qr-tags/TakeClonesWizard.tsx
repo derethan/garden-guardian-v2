@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, QrCode, Scissors, SkipForward } from 'lucide-react';
 import { toast } from 'sonner';
@@ -20,6 +20,12 @@ interface TakeClonesWizardProps {
   onClose: () => void;
   motherPlant: PlantSummary;
   initialTagCode?: string;
+}
+
+function defaultCloneRole(parentRole: PlantRole): PlantRole {
+  if (parentRole === 'hunt') return 'hunt';
+  if (parentRole === 'backup') return 'backup';
+  return 'production';
 }
 
 export function TakeClonesWizard({
@@ -53,8 +59,16 @@ export function TakeClonesWizard({
   const [count, setCount] = useState(4);
   const [zoneId, setZoneId] = useState<string>('');
   const [runId, setRunId] = useState<string>(motherPlant.runId ?? '');
-  const [role, setRole] = useState<PlantRole>('hunt');
+  const [role, setRole] = useState<PlantRole>(() => defaultCloneRole(motherPlant.role));
   const [namePrefix, setNamePrefix] = useState(`${motherPlant.phenotypeCode} Cut`);
+
+  useEffect(() => {
+    if (open) {
+      setRole(defaultCloneRole(motherPlant.role));
+      setRunId(motherPlant.runId ?? '');
+      setNamePrefix(`${motherPlant.phenotypeCode} Cut`);
+    }
+  }, [open, motherPlant.id, motherPlant.role, motherPlant.runId, motherPlant.phenotypeCode]);
 
   const [createdClones, setCreatedClones] = useState<PlantSummary[] | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -227,6 +241,14 @@ export function TakeClonesWizard({
                 </Select>
               </div>
             </div>
+
+            {role === 'mother' && count > 1 ? (
+              <p className="rounded-lg border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/25 dark:text-amber-200/90">
+                Tip: Usually only one kept plant is marked <strong>Mother</strong>. You can leave
+                clones as <strong>production</strong> or <strong>backup</strong> and promote one to
+                Mother later.
+              </p>
+            ) : null}
 
             <div className="space-y-3">
               <div className="space-y-1.5">

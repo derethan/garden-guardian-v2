@@ -5,6 +5,7 @@ import {
   deriveStageMilestones,
   formatPhenoCode,
   formatTagCode,
+  normalizePhenoVerdict,
   resolveInheritedGeneticProfile,
   tagCodeSchema,
   type AdminCreateHouseholdInput,
@@ -210,7 +211,13 @@ export class DemoRepository implements DataRepository {
     const raw = this.storage.getItem(getStorageKey(dataset));
     if (raw) {
       try {
-        return JSON.parse(raw) as DemoState;
+        const parsed = JSON.parse(raw) as DemoState;
+        if (Array.isArray(parsed.phenotypes)) {
+          for (const ph of parsed.phenotypes) {
+            ph.verdict = normalizePhenoVerdict(ph.verdict);
+          }
+        }
+        return parsed;
       } catch {
         // Fallback to fresh seed if corrupted
       }
@@ -265,7 +272,7 @@ export class DemoRepository implements DataRepository {
       cultivarId: cultivar?.id ?? '',
       cultivarName: cultivar?.name ?? 'Unknown Cultivar',
       phenotypeCode: pheno?.code ?? 'N/A',
-      phenotypeVerdict: pheno?.verdict ?? 'evaluating',
+      phenotypeVerdict: normalizePhenoVerdict(pheno?.verdict),
       zoneName: zone?.name ?? 'Unknown Zone',
       spaceId: space?.id ?? '',
       spaceName: space?.name ?? 'Unknown Space',

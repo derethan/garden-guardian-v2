@@ -1,7 +1,14 @@
 import { Link } from 'react-router-dom';
-import { GitBranch, QrCode } from 'lucide-react';
+import { Crown, GitBranch, QrCode } from 'lucide-react';
 import type { LineageTreeNode } from '@gg/shared';
-import { Badge, EmptyState, stageTone, verdictTone } from '../../components/ui/primitives';
+import {
+  Badge,
+  EmptyState,
+  getGenerationVisuals,
+  roleTone,
+  stageTone,
+} from '../../components/ui/primitives';
+import { cn } from '../../lib/cn';
 
 interface LineageTreeViewProps {
   nodes: LineageTreeNode[];
@@ -19,28 +26,45 @@ function LineageNodeCard({
 }) {
   const { plant, children } = node;
   const isCurrent = plant.id === currentPlantId;
+  const genVisuals = getGenerationVisuals(plant.generation);
 
   return (
-    <div className={depth > 0 ? 'ml-4 border-l border-border-subtle pl-3 sm:ml-6 sm:pl-4' : ''}>
+    <div
+      className={
+        depth > 0
+          ? cn('ml-4 border-l-2 pl-3 sm:ml-6 sm:pl-4', genVisuals.railBorderClass)
+          : ''
+      }
+    >
       <Link
         to={`/plants/${plant.id}`}
-        className={`mb-2 block rounded-xl border p-3 transition ${
+        className={cn(
+          'mb-2 block rounded-xl border p-3 transition',
+          genVisuals.cardAccentClass,
           isCurrent
             ? 'border-brand bg-brand-subtle'
-            : 'border-border-subtle bg-bg hover:border-brand-border'
-        }`}
+            : 'border-border-subtle bg-bg hover:border-brand-border',
+        )}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
-              <Badge tone="sky">Gen {plant.generation}</Badge>
+              <Badge tone={genVisuals.badgeTone}>{genVisuals.label}</Badge>
               <Badge tone={stageTone(plant.stage)}>{plant.stage}</Badge>
-              <Badge tone={plant.status === 'culled' ? 'rose' : verdictTone(plant.phenotypeVerdict)}>
-                {plant.status}
+              <Badge tone={roleTone(plant.role)}>
+                {plant.role === 'mother' ? <Crown className="h-3 w-3" /> : null}
+                {plant.role}
               </Badge>
+              {plant.status !== 'active' ? (
+                <Badge tone={plant.status === 'culled' ? 'rose' : 'neutral'}>
+                  {plant.status}
+                </Badge>
+              ) : null}
               {isCurrent ? <Badge tone="emerald">Current</Badge> : null}
             </div>
-            <div className="mt-1 text-sm font-semibold text-fg">{plant.displayName}</div>
+            <div className={cn('mt-1 text-fg', genVisuals.cardTitleClass)}>
+              {plant.displayName}
+            </div>
             <div className="text-xs text-fg-muted">
               {plant.zoneName}
               {plant.runName ? ` · ${plant.runName}` : ''} · {plant.originType}

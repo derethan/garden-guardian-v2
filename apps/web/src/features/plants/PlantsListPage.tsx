@@ -2,14 +2,17 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ChevronDown,
   ChevronRight,
   Crown,
   Dna,
   Flower2,
+  GitBranch,
   LayoutGrid,
   List,
   Plus,
   QrCode,
+  Rows3,
   Scissors,
   Search,
   Shield,
@@ -24,24 +27,32 @@ import {
   PLANT_STAGES,
   computeFloweringDays,
   formatPhenoCode,
+  groupPlantsByLineage,
   suggestNextPhenoNumber,
   suggestPhenoPrefix,
+  type LineageFamilyGroup,
+  type LineageTreeNode,
   type PlantRole,
   type PlantSex,
   type PlantStage,
   type PlantStatus,
+  type PlantSummary,
 } from '@gg/shared';
 import { useRepository } from '../../data/RepositoryContext';
 import { cn } from '../../lib/cn';
 import {
+  PLANTS_GROUP_STORAGE_KEY,
   PLANTS_VIEW_STORAGE_KEY,
   PLANT_QUICK_CATEGORIES,
   countPlantsByCategory,
   isValidPlantCategory,
   matchesPlantCategory,
+  readStoredPlantsGroupMode,
   readStoredPlantsView,
+  writeStoredPlantsGroupMode,
   writeStoredPlantsView,
   type PlantQuickCategory,
+  type PlantsGroupMode,
   type PlantsViewMode,
 } from '../../lib/plantsViewPrefs';
 import { GrowRunSelect } from '../../components/ui/GrowRunSelect';
@@ -55,6 +66,8 @@ import {
   FormField,
   Input,
   Select,
+  getGenerationVisuals,
+  roleTone,
   stageTone,
   verdictTone,
 } from '../../components/ui/primitives';
@@ -119,11 +132,17 @@ export function PlantsListPage() {
   const [statusFilter, setStatusFilter] = useState<PlantStatus | ''>('active');
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<PlantsViewMode>(() => readStoredPlantsView());
+  const [groupMode, setGroupMode] = useState<PlantsGroupMode>(() => readStoredPlantsGroupMode());
+  const [collapsedFamilies, setCollapsedFamilies] = useState<Set<string>>(() => new Set());
+  const [collapsedParents, setCollapsedParents] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
-      if (event.key !== PLANTS_VIEW_STORAGE_KEY) return;
-      setViewMode(readStoredPlantsView());
+      if (event.key === PLANTS_VIEW_STORAGE_KEY) {
+        setViewMode(readStoredPlantsView());
+      } else if (event.key === PLANTS_GROUP_STORAGE_KEY) {
+        setGroupMode(readStoredPlantsGroupMode());
+      }
     };
     window.addEventListener('storage', handleStorage);
     return () => window.removeEventListener('storage', handleStorage);
@@ -132,6 +151,29 @@ export function PlantsListPage() {
   function handleChangeViewMode(next: PlantsViewMode) {
     setViewMode(next);
     writeStoredPlantsView(next);
+  }
+
+  function handleChangeGroupMode(next: PlantsGroupMode) {
+    setGroupMode(next);
+    writeStoredPlantsGroupMode(next);
+  }
+
+  function toggleFamilyCollapsed(familyId: string) {
+    setCollapsedFamilies((prev) => {
+      const next = new Set(prev);
+      if (next.has(familyId)) next.delete(familyId);
+      else next.add(familyId);
+      return next;
+    });
+  }
+
+  function toggleParentCollapsed(parentId: string) {
+    setCollapsedParents((prev) => {
+      const next = new Set(prev);
+      if (next.has(parentId)) next.delete(parentId);
+      else next.add(parentId);
+      return next;
+    });
   }
 
   function handleSelectCategory(nextCategory: PlantQuickCategory) {
@@ -172,6 +214,10 @@ export function PlantsListPage() {
   const filteredPlants = useMemo(
     () => plants.filter((plant) => matchesPlantCategory(plant, categoryFilter)),
     [plants, categoryFilter],
+  );
+  const lineageGroups = useMemo(
+    () => groupPlantsByLineage(filteredPlants),
+    [filteredPlants],
   );
   const hasActiveFilters =
     categoryFilter !== 'all' ||
@@ -582,43 +628,84 @@ export function PlantsListPage() {
           </Select>
         </div>
 
-        <div
-          role="group"
-          aria-label="Plant list layout"
-          className="inline-flex shrink-0 self-end rounded-xl border border-border-subtle bg-input-bg p-1 sm:self-auto dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]"
-        >
-          <button
-            type="button"
-            aria-pressed={viewMode === 'cards'}
-            aria-label="Card view"
-            title="Card view"
-            onClick={() => handleChangeViewMode('cards')}
-            className={cn(
-              'inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition cursor-pointer',
-              viewMode === 'cards'
-                ? 'bg-brand text-brand-fg shadow-xs'
-                : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
-            )}
+        <div className="flex shrink-0 items-center gap-2 self-end sm:self-auto">
+          <div
+            role="group"
+            aria-label="Plant list grouping"
+            className="inline-flex rounded-xl border border-border-subtle bg-input-bg p-1 dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]"
           >
-            <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="sm:hidden lg:inline">Cards</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={viewMode === 'compact'}
-            aria-label="Condensed 1-line view"
-            title="Condensed 1-line view"
-            onClick={() => handleChangeViewMode('compact')}
-            className={cn(
-              'inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition cursor-pointer',
-              viewMode === 'compact'
-                ? 'bg-brand text-brand-fg shadow-xs'
-                : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
-            )}
+            <button
+              type="button"
+              aria-pressed={groupMode === 'lineage'}
+              aria-label="Group by lineage tree"
+              title="Group by lineage tree"
+              onClick={() => handleChangeGroupMode('lineage')}
+              className={cn(
+                'inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition cursor-pointer',
+                groupMode === 'lineage'
+                  ? 'bg-brand text-brand-fg shadow-xs'
+                  : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
+              )}
+            >
+              <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="sm:hidden lg:inline">Lineage</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={groupMode === 'flat'}
+              aria-label="Flat ungrouped list"
+              title="Flat ungrouped list"
+              onClick={() => handleChangeGroupMode('flat')}
+              className={cn(
+                'inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition cursor-pointer',
+                groupMode === 'flat'
+                  ? 'bg-brand text-brand-fg shadow-xs'
+                  : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
+              )}
+            >
+              <Rows3 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="sm:hidden lg:inline">Flat</span>
+            </button>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Plant list layout"
+            className="inline-flex rounded-xl border border-border-subtle bg-input-bg p-1 dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]"
           >
-            <List className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="sm:hidden lg:inline">Compact</span>
-          </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'cards'}
+              aria-label="Card view"
+              title="Card view"
+              onClick={() => handleChangeViewMode('cards')}
+              className={cn(
+                'inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition cursor-pointer',
+                viewMode === 'cards'
+                  ? 'bg-brand text-brand-fg shadow-xs'
+                  : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
+              )}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="sm:hidden lg:inline">Cards</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'compact'}
+              aria-label="Condensed 1-line view"
+              title="Condensed 1-line view"
+              onClick={() => handleChangeViewMode('compact')}
+              className={cn(
+                'inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition cursor-pointer',
+                viewMode === 'compact'
+                  ? 'bg-brand text-brand-fg shadow-xs'
+                  : 'text-fg-muted hover:bg-surface-elevated hover:text-fg',
+              )}
+            >
+              <List className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="sm:hidden lg:inline">Compact</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -667,166 +754,58 @@ export function PlantsListPage() {
             )
           }
         />
-      ) : viewMode === 'compact' ? (
-        /* 1-Line Condensed View */
-        <Card className="divide-y divide-border-subtle overflow-hidden p-0">
-          {filteredPlants.map((plant) => {
-            const flowerDays = plant.stage === 'flower' ? computeFloweringDays(plant) : null;
-            return (
-              <div
-                key={plant.id}
-                className="flex items-center justify-between gap-2.5 px-3.5 py-2.5 transition hover:bg-surface-elevated/60"
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <Badge tone={stageTone(plant.stage)} className="shrink-0 px-2 py-0.5 text-[11px]">
-                    {plant.stage}
-                    {flowerDays !== null ? ` D${flowerDays}` : ''}
-                  </Badge>
-                  <Link
-                    to={`/plants/${plant.id}`}
-                    className="truncate text-sm font-semibold text-fg hover:text-brand-text"
-                  >
-                    {plant.displayName}
-                  </Link>
-                  <span className="hidden min-w-0 items-center gap-1.5 truncate text-xs text-fg-muted sm:inline-flex">
-                    <span aria-hidden="true">·</span>
-                    <Link
-                      to={`/manage?tab=cultivars&focus=${encodeURIComponent(plant.cultivarId)}`}
-                      className="truncate hover:text-brand-text hover:underline"
-                      title={`View strain: ${plant.cultivarName}`}
-                    >
-                      {plant.cultivarName}
-                    </Link>
-                    <span aria-hidden="true">·</span>
-                    <Link
-                      to={`/manage?tab=phenotypes&focus=${encodeURIComponent(plant.phenotypeId)}`}
-                      className="shrink-0 font-mono hover:text-brand-text hover:underline"
-                      title={`View phenotype: ${plant.phenotypeCode}`}
-                    >
-                      {plant.phenotypeCode}
-                    </Link>
-                    <span aria-hidden="true">·</span>
-                    <span className="truncate">{plant.zoneName}</span>
-                  </span>
-                </div>
+      ) : groupMode === 'lineage' ? (
+        <div className="space-y-4">
+          {lineageGroups.families.map((family) => (
+            <LineageFamilySection
+              key={family.id}
+              family={family}
+              viewMode={viewMode}
+              isCollapsed={collapsedFamilies.has(family.id)}
+              onToggleFamily={() => toggleFamilyCollapsed(family.id)}
+              collapsedParents={collapsedParents}
+              onToggleParent={toggleParentCollapsed}
+            />
+          ))}
 
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <Badge
-                    title={`Role: ${plant.role}`}
-                    className="hidden px-2 py-0.5 text-[11px] md:inline-flex"
-                  >
-                    {plant.role}
-                  </Badge>
-                  <Badge
-                    title={`Phenotype verdict: ${plant.phenotypeVerdict}`}
-                    tone={verdictTone(plant.phenotypeVerdict)}
-                    className="hidden px-2 py-0.5 text-[11px] lg:inline-flex"
-                  >
-                    {plant.phenotypeVerdict}
-                  </Badge>
-                  {plant.activeTagCode ? (
-                    <Link
-                      to={`/t/${encodeURIComponent(plant.activeTagCode)}`}
-                      className="inline-flex items-center gap-1 rounded-lg border border-brand-border bg-brand-subtle px-2 py-0.5 font-mono text-[11px] font-semibold text-brand-text hover:bg-brand/20"
-                    >
-                      <QrCode className="h-3 w-3" />
-                      {plant.activeTagCode}
-                    </Link>
-                  ) : null}
-                  <Link
-                    to={`/plants/${plant.id}`}
-                    aria-label={`Open ${plant.displayName}`}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted hover:bg-surface-elevated hover:text-brand-text"
-                  >
-                    <ChevronRight className="h-4 w-4" />
-                  </Link>
+          {lineageGroups.standalone.length > 0 ? (
+            <div className="space-y-2.5">
+              {lineageGroups.families.length > 0 ? (
+                <div className="flex items-center gap-2 pt-1 text-xs font-semibold tracking-wide text-fg-muted uppercase">
+                  <Sprout className="h-3.5 w-3.5 text-brand-text" />
+                  <span>Standalone Plants ({lineageGroups.standalone.length})</span>
                 </div>
-              </div>
-            );
-          })}
+              ) : null}
+
+              {viewMode === 'compact' ? (
+                <Card className="divide-y divide-border-subtle overflow-hidden p-0">
+                  {lineageGroups.standalone.map((plant) => (
+                    <PlantCompactRow key={plant.id} plant={plant} showPhenoContext />
+                  ))}
+                </Card>
+              ) : (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {lineageGroups.standalone.map((plant) => (
+                    <PlantCardItem key={plant.id} plant={plant} showPhenoContext />
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : viewMode === 'compact' ? (
+        /* Flat 1-Line Condensed View */
+        <Card className="divide-y divide-border-subtle overflow-hidden p-0">
+          {filteredPlants.map((plant) => (
+            <PlantCompactRow key={plant.id} plant={plant} showPhenoContext />
+          ))}
         </Card>
       ) : (
-        /* Card Grid View */
+        /* Flat Card Grid View */
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {filteredPlants.map((plant) => {
-            const flowerDays = plant.stage === 'flower' ? computeFloweringDays(plant) : null;
-            return (
-              <Card key={plant.id} className="flex flex-col justify-between gap-3">
-                <div className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge tone={stageTone(plant.stage)}>
-                        {plant.stage}
-                        {flowerDays !== null ? ` D${flowerDays}` : ''}
-                      </Badge>
-                      <Badge tone={verdictTone(plant.phenotypeVerdict)}>
-                        {plant.phenotypeVerdict}
-                      </Badge>
-                      <Badge>Gen {plant.generation}</Badge>
-                    </div>
-                    {plant.activeTagCode ? (
-                      <Link
-                        to={`/t/${encodeURIComponent(plant.activeTagCode)}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-brand-border bg-brand-subtle px-2 py-0.5 font-mono text-[11px] font-semibold text-brand-text hover:bg-brand/20"
-                      >
-                        <QrCode className="h-3 w-3" />
-                        {plant.activeTagCode}
-                      </Link>
-                    ) : null}
-                  </div>
-
-                  <Link
-                    to={`/plants/${plant.id}`}
-                    className="block text-base font-bold text-fg hover:text-brand-text"
-                  >
-                    {plant.displayName}
-                  </Link>
-                  <p className="text-xs text-fg-muted">
-                    <Link
-                      to={`/manage?tab=cultivars&focus=${encodeURIComponent(plant.cultivarId)}`}
-                      className="hover:text-brand-text hover:underline"
-                      title={`View strain: ${plant.cultivarName}`}
-                    >
-                      {plant.cultivarName}
-                    </Link>{' '}
-                    ·{' '}
-                    <Link
-                      to={`/manage?tab=phenotypes&focus=${encodeURIComponent(plant.phenotypeId)}`}
-                      className="font-mono hover:text-brand-text hover:underline"
-                      title={`View phenotype: ${plant.phenotypeCode}`}
-                    >
-                      {plant.phenotypeCode}
-                    </Link>{' '}
-                    · {plant.zoneName}
-                    {plant.runName ? (
-                      <>
-                        {' '}
-                        ·{' '}
-                        <Link
-                          to="/manage?tab=runs"
-                          className="hover:text-brand-text hover:underline"
-                        >
-                          {plant.runName}
-                        </Link>
-                      </>
-                    ) : null}
-                  </p>
-                </div>
-
-                <div className="flex items-center justify-between border-t border-border-subtle pt-2.5 text-xs">
-                  <span className="capitalize text-fg-muted">
-                    {plant.originType} · {plant.role} · {plant.sex}
-                  </span>
-                  <Link
-                    to={`/plants/${plant.id}`}
-                    className="font-medium text-brand-text hover:underline"
-                  >
-                    Open →
-                  </Link>
-                </div>
-              </Card>
-            );
-          })}
+          {filteredPlants.map((plant) => (
+            <PlantCardItem key={plant.id} plant={plant} showPhenoContext />
+          ))}
         </div>
       )}
 
@@ -1103,5 +1082,440 @@ export function PlantsListPage() {
         </form>
       </ModalDialog>
     </div>
+  );
+}
+
+function PlantCardItem({
+  plant,
+  showPhenoContext,
+  childCount = 0,
+  childrenCollapsed = false,
+  onToggleChildren,
+}: {
+  plant: PlantSummary;
+  showPhenoContext: boolean;
+  childCount?: number;
+  childrenCollapsed?: boolean;
+  onToggleChildren?: () => void;
+}) {
+  const flowerDays = plant.stage === 'flower' ? computeFloweringDays(plant) : null;
+  const genVisuals = getGenerationVisuals(plant.generation);
+
+  return (
+    <Card
+      className={cn(
+        'flex flex-col justify-between gap-2.5',
+        genVisuals.cardAccentClass,
+      )}
+    >
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge tone={genVisuals.badgeTone}>{genVisuals.label}</Badge>
+            <Badge tone={stageTone(plant.stage)}>
+              {plant.stage}
+              {flowerDays !== null ? ` D${flowerDays}` : ''}
+            </Badge>
+            <Badge tone={roleTone(plant.role)}>
+              {plant.role === 'mother' ? <Crown className="h-3 w-3" /> : null}
+              {plant.role}
+            </Badge>
+            {showPhenoContext && plant.phenotypeVerdict !== 'evaluating' ? (
+              <Badge
+                tone={verdictTone(plant.phenotypeVerdict)}
+                title={`Phenotype verdict: ${plant.phenotypeVerdict}`}
+              >
+                {plant.phenotypeVerdict}
+              </Badge>
+            ) : null}
+          </div>
+          {plant.activeTagCode ? (
+            <Link
+              to={`/t/${encodeURIComponent(plant.activeTagCode)}`}
+              className="inline-flex items-center gap-1 rounded-lg border border-brand-border bg-brand-subtle px-2 py-0.5 font-mono text-[11px] font-semibold text-brand-text hover:bg-brand/20"
+            >
+              <QrCode className="h-3 w-3" />
+              {plant.activeTagCode}
+            </Link>
+          ) : null}
+        </div>
+
+        <Link
+          to={`/plants/${plant.id}`}
+          className={cn('block text-fg hover:text-brand-text', genVisuals.cardTitleClass)}
+        >
+          {plant.displayName}
+        </Link>
+        <p className="text-xs text-fg-muted">
+          {showPhenoContext ? (
+            <>
+              <Link
+                to={`/manage?tab=cultivars&focus=${encodeURIComponent(plant.cultivarId)}`}
+                className="hover:text-brand-text hover:underline"
+                title={`View strain: ${plant.cultivarName}`}
+              >
+                {plant.cultivarName}
+              </Link>{' '}
+              ·{' '}
+              <Link
+                to={`/manage?tab=phenotypes&focus=${encodeURIComponent(plant.phenotypeId)}`}
+                className="font-mono hover:text-brand-text hover:underline"
+                title={`View phenotype: ${plant.phenotypeCode}`}
+              >
+                {plant.phenotypeCode}
+              </Link>{' '}
+              ·{' '}
+            </>
+          ) : null}
+          {plant.zoneName}
+          {plant.runName ? (
+            <>
+              {' '}
+              ·{' '}
+              <Link to="/manage?tab=runs" className="hover:text-brand-text hover:underline">
+                {plant.runName}
+              </Link>
+            </>
+          ) : null}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-2 text-xs">
+        <span className="capitalize text-fg-muted">
+          {plant.originType} · {plant.sex}
+        </span>
+        <div className="flex items-center gap-2">
+          {childCount > 0 && onToggleChildren ? (
+            <button
+              type="button"
+              onClick={onToggleChildren}
+              className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-elevated px-2 py-0.5 text-[11px] font-medium text-fg-muted transition hover:border-brand-border hover:text-fg cursor-pointer"
+            >
+              {childrenCollapsed ? (
+                <ChevronRight className="h-3 w-3" />
+              ) : (
+                <ChevronDown className="h-3 w-3" />
+              )}
+              <span>
+                {childCount} {childCount === 1 ? 'clone' : 'clones'}
+              </span>
+            </button>
+          ) : null}
+          <Link
+            to={`/plants/${plant.id}`}
+            className="font-medium text-brand-text hover:underline"
+          >
+            Open →
+          </Link>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function PlantCompactRow({
+  plant,
+  showPhenoContext,
+  childCount = 0,
+  childrenCollapsed = false,
+  onToggleChildren,
+}: {
+  plant: PlantSummary;
+  showPhenoContext: boolean;
+  childCount?: number;
+  childrenCollapsed?: boolean;
+  onToggleChildren?: () => void;
+}) {
+  const flowerDays = plant.stage === 'flower' ? computeFloweringDays(plant) : null;
+  const genVisuals = getGenerationVisuals(plant.generation);
+
+  return (
+    <div
+      className={cn(
+        'flex items-center justify-between gap-2.5 px-3.5 py-2.5 transition hover:bg-surface-elevated/60',
+        genVisuals.cardAccentClass,
+      )}
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <Badge tone={genVisuals.badgeTone} className="shrink-0 px-1.5 py-0.5 text-[10px]">
+          {genVisuals.label}
+        </Badge>
+        <Badge tone={stageTone(plant.stage)} className="shrink-0 px-2 py-0.5 text-[11px]">
+          {plant.stage}
+          {flowerDays !== null ? ` D${flowerDays}` : ''}
+        </Badge>
+        <Link
+          to={`/plants/${plant.id}`}
+          className={cn('truncate text-fg hover:text-brand-text', genVisuals.compactTitleClass)}
+        >
+          {plant.displayName}
+        </Link>
+        <span className="hidden min-w-0 items-center gap-1.5 truncate text-xs text-fg-muted sm:inline-flex">
+          {showPhenoContext ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <Link
+                to={`/manage?tab=cultivars&focus=${encodeURIComponent(plant.cultivarId)}`}
+                className="truncate hover:text-brand-text hover:underline"
+                title={`View strain: ${plant.cultivarName}`}
+              >
+                {plant.cultivarName}
+              </Link>
+              <span aria-hidden="true">·</span>
+              <Link
+                to={`/manage?tab=phenotypes&focus=${encodeURIComponent(plant.phenotypeId)}`}
+                className="shrink-0 font-mono hover:text-brand-text hover:underline"
+                title={`View phenotype: ${plant.phenotypeCode}`}
+              >
+                {plant.phenotypeCode}
+              </Link>
+            </>
+          ) : null}
+          <span aria-hidden="true">·</span>
+          <span className="truncate">{plant.zoneName}</span>
+        </span>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1.5">
+        {childCount > 0 && onToggleChildren ? (
+          <button
+            type="button"
+            onClick={onToggleChildren}
+            className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-surface-elevated px-2 py-0.5 text-[11px] font-medium text-fg-muted transition hover:border-brand-border hover:text-fg cursor-pointer"
+          >
+            {childrenCollapsed ? (
+              <ChevronRight className="h-3 w-3" />
+            ) : (
+              <ChevronDown className="h-3 w-3" />
+            )}
+            <span>
+              {childCount} {childCount === 1 ? 'clone' : 'clones'}
+            </span>
+          </button>
+        ) : null}
+        <Badge
+          title={`Role: ${plant.role}`}
+          tone={roleTone(plant.role)}
+          className={cn(
+            'px-2 py-0.5 text-[11px]',
+            plant.role === 'mother' ? 'inline-flex' : 'hidden md:inline-flex',
+          )}
+        >
+          {plant.role === 'mother' ? <Crown className="h-3 w-3" /> : null}
+          {plant.role}
+        </Badge>
+        {showPhenoContext && plant.phenotypeVerdict !== 'evaluating' ? (
+          <Badge
+            title={`Phenotype verdict: ${plant.phenotypeVerdict}`}
+            tone={verdictTone(plant.phenotypeVerdict)}
+            className="hidden px-2 py-0.5 text-[11px] lg:inline-flex"
+          >
+            {plant.phenotypeVerdict}
+          </Badge>
+        ) : null}
+        {plant.activeTagCode ? (
+          <Link
+            to={`/t/${encodeURIComponent(plant.activeTagCode)}`}
+            className="inline-flex items-center gap-1 rounded-lg border border-brand-border bg-brand-subtle px-2 py-0.5 font-mono text-[11px] font-semibold text-brand-text hover:bg-brand/20"
+          >
+            <QrCode className="h-3 w-3" />
+            {plant.activeTagCode}
+          </Link>
+        ) : null}
+        <Link
+          to={`/plants/${plant.id}`}
+          aria-label={`Open ${plant.displayName}`}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted hover:bg-surface-elevated hover:text-brand-text"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function LineageTreeBranch({
+  node,
+  viewMode,
+  depth,
+  collapsedParents,
+  onToggleParent,
+}: {
+  node: LineageTreeNode;
+  viewMode: PlantsViewMode;
+  depth: number;
+  collapsedParents: Set<string>;
+  onToggleParent: (parentId: string) => void;
+}) {
+  const { plant, children } = node;
+  const isChildrenCollapsed = collapsedParents.has(plant.id);
+  const childGenVisuals = children[0]
+    ? getGenerationVisuals(children[0].plant.generation)
+    : getGenerationVisuals(plant.generation + 1);
+  const allChildrenAreLeaves = children.length > 0 && children.every((c) => c.children.length === 0);
+
+  return (
+    <div className="space-y-2">
+      {viewMode === 'compact' ? (
+        <div className="overflow-hidden rounded-xl border border-border-subtle bg-bg">
+          <PlantCompactRow
+            plant={plant}
+            showPhenoContext={false}
+            childCount={children.length}
+            childrenCollapsed={isChildrenCollapsed}
+            onToggleChildren={children.length > 0 ? () => onToggleParent(plant.id) : undefined}
+          />
+        </div>
+      ) : (
+        <PlantCardItem
+          plant={plant}
+          showPhenoContext={false}
+          childCount={children.length}
+          childrenCollapsed={isChildrenCollapsed}
+          onToggleChildren={children.length > 0 ? () => onToggleParent(plant.id) : undefined}
+        />
+      )}
+
+      {children.length > 0 && !isChildrenCollapsed ? (
+        <div
+          className={cn(
+            'ml-3 border-l-2 pl-3 sm:ml-5 sm:pl-4',
+            childGenVisuals.railBorderClass,
+          )}
+        >
+          {viewMode === 'cards' && allChildrenAreLeaves ? (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {children.map((child) => (
+                <PlantCardItem
+                  key={child.plant.id}
+                  plant={child.plant}
+                  showPhenoContext={false}
+                />
+              ))}
+            </div>
+          ) : viewMode === 'compact' && allChildrenAreLeaves ? (
+            <div className="divide-y divide-border-subtle overflow-hidden rounded-xl border border-border-subtle bg-bg">
+              {children.map((child) => (
+                <PlantCompactRow
+                  key={child.plant.id}
+                  plant={child.plant}
+                  showPhenoContext={false}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {children.map((child) => (
+                <LineageTreeBranch
+                  key={child.plant.id}
+                  node={child}
+                  viewMode={viewMode}
+                  depth={depth + 1}
+                  collapsedParents={collapsedParents}
+                  onToggleParent={onToggleParent}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function LineageFamilySection({
+  family,
+  viewMode,
+  isCollapsed,
+  onToggleFamily,
+  collapsedParents,
+  onToggleParent,
+}: {
+  family: LineageFamilyGroup;
+  viewMode: PlantsViewMode;
+  isCollapsed: boolean;
+  onToggleFamily: () => void;
+  collapsedParents: Set<string>;
+  onToggleParent: (parentId: string) => void;
+}) {
+  const genRange =
+    family.minGeneration === family.maxGeneration
+      ? `Gen ${family.minGeneration}`
+      : `Gen ${family.minGeneration}–${family.maxGeneration}`;
+
+  return (
+    <Card className="space-y-3 p-3.5 sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleFamily}
+            aria-expanded={!isCollapsed}
+            aria-label={`${isCollapsed ? 'Expand' : 'Collapse'} ${family.cultivarName} ${family.phenotypeCode} lineage group`}
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-elevated text-fg-muted transition hover:border-brand-border hover:text-fg cursor-pointer"
+          >
+            {isCollapsed ? (
+              <ChevronRight className="h-4 w-4" />
+            ) : (
+              <ChevronDown className="h-4 w-4" />
+            )}
+          </button>
+
+          <GitBranch className="h-4 w-4 shrink-0 text-brand-text" aria-hidden="true" />
+
+          <Link
+            to={`/manage?tab=cultivars&focus=${encodeURIComponent(family.cultivarId)}`}
+            className="text-sm font-bold text-fg hover:text-brand-text hover:underline"
+          >
+            {family.cultivarName}
+          </Link>
+
+          <Link
+            to={`/manage?tab=phenotypes&focus=${encodeURIComponent(family.phenotypeId)}`}
+            className="rounded-md border border-border-subtle bg-surface-elevated px-1.5 py-0.5 font-mono text-xs font-semibold text-fg hover:border-brand-border hover:text-brand-text"
+          >
+            {family.phenotypeCode}
+          </Link>
+
+          <Badge tone={verdictTone(family.phenotypeVerdict)} title="Phenotype genetic verdict">
+            {family.phenotypeVerdict}
+          </Badge>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
+          {family.motherCount > 0 ? (
+            <Badge tone="violet">
+              <Crown className="h-3 w-3" />
+              {family.motherCount} {family.motherCount === 1 ? 'Mother' : 'Mothers'}
+            </Badge>
+          ) : null}
+          <Badge tone="neutral">{genRange}</Badge>
+          <span className="rounded-md bg-surface-elevated px-2 py-0.5 text-[11px] font-semibold tabular-nums text-fg">
+            {family.totalCount} plants
+          </span>
+        </div>
+      </div>
+
+      {!isCollapsed ? (
+        <div className="space-y-2.5 border-t border-border-subtle pt-3">
+          {family.hasArchivedAncestor ? (
+            <p className="text-[11px] text-fg-muted">
+              Showing active lineage descendants (earlier parent plant is harvested, culled, or filtered out).
+            </p>
+          ) : null}
+
+          {family.roots.map((root) => (
+            <LineageTreeBranch
+              key={root.plant.id}
+              node={root}
+              viewMode={viewMode}
+              depth={0}
+              collapsedParents={collapsedParents}
+              onToggleParent={onToggleParent}
+            />
+          ))}
+        </div>
+      ) : null}
+    </Card>
   );
 }

@@ -148,7 +148,7 @@ export function createCannabisDemoState(): DemoStoreState {
         id: 'ph-bd04',
         cultivarId: 'cult-bd',
         code: 'BD-04',
-        verdict: 'mother',
+        verdict: 'keeper',
         notes: 'Standout keeper: rapid 10-day rooting, loud berry-fuel terps, heavy yield',
         geneticProfile: {
           floweringDaysMin: 58,

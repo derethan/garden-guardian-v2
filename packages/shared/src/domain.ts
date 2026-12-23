@@ -1,4 +1,4 @@
-import type { GeneticProfileSource, PlantStage, PlantStatus } from './enums.js';
+import type { GeneticProfileSource, PhenoVerdict, PlantStage, PlantStatus } from './enums.js';
 import type {
   Cultivar,
   GeneticProfile,
@@ -686,6 +686,91 @@ export function computeGrowthProjection(
     targetFlipDateIso,
     hasBreederTargets,
   };
+}
+
+export function normalizePhenoVerdict(raw: string | null | undefined): PhenoVerdict {
+  if (raw === 'keeper' || raw === 'mother') return 'keeper';
+  if (raw === 'cull') return 'cull';
+  return 'evaluating';
+}
+
+export interface LineageFamilyGroup {
+  id: string;
+  cultivarId: string;
+  cultivarName: string;
+  phenotypeId: string;
+  phenotypeCode: string;
+  phenotypeVerdict: PhenoVerdict;
+  roots: LineageTreeNode[];
+  totalCount: number;
+  minGeneration: number;
+  maxGeneration: number;
+  motherCount: number;
+  hasArchivedAncestor: boolean;
+}
+
+export interface PlantsLineageGroups {
+  families: LineageFamilyGroup[];
+  standalone: PlantSummary[];
+}
+
+export function groupPlantsByLineage(plants: PlantSummary[]): PlantsLineageGroups {
+  const byPhenotype = new Map<string, PlantSummary[]>();
+  for (const plant of plants) {
+    const list = byPhenotype.get(plant.phenotypeId) ?? [];
+    list.push(plant);
+    byPhenotype.set(plant.phenotypeId, list);
+  }
+
+  const families: LineageFamilyGroup[] = [];
+  const standalone: PlantSummary[] = [];
+
+  for (const groupPlants of byPhenotype.values()) {
+    if (groupPlants.length < 2) {
+      standalone.push(groupPlants[0]!);
+      continue;
+    }
+
+    const roots = buildLineageTree(groupPlants);
+    const sample = groupPlants[0]!;
+    let minGeneration = sample.generation;
+    let maxGeneration = sample.generation;
+    let motherCount = 0;
+
+    for (const p of groupPlants) {
+      if (p.generation < minGeneration) minGeneration = p.generation;
+      if (p.generation > maxGeneration) maxGeneration = p.generation;
+      if (p.role === 'mother') motherCount += 1;
+    }
+
+    const hasArchivedAncestor = roots.some((node) => node.plant.parentInstanceId !== null);
+
+    families.push({
+      id: sample.phenotypeId,
+      cultivarId: sample.cultivarId,
+      cultivarName: sample.cultivarName,
+      phenotypeId: sample.phenotypeId,
+      phenotypeCode: sample.phenotypeCode,
+      phenotypeVerdict: normalizePhenoVerdict(sample.phenotypeVerdict),
+      roots,
+      totalCount: groupPlants.length,
+      minGeneration,
+      maxGeneration,
+      motherCount,
+      hasArchivedAncestor,
+    });
+  }
+
+  families.sort((a, b) => {
+    if (a.motherCount > 0 !== b.motherCount > 0) {
+      return a.motherCount > 0 ? -1 : 1;
+    }
+    const cultDiff = a.cultivarName.localeCompare(b.cultivarName);
+    if (cultDiff !== 0) return cultDiff;
+    return a.phenotypeCode.localeCompare(b.phenotypeCode);
+  });
+
+  return { families, standalone };
 }
 
 export function buildLineageTree(plants: PlantSummary[]): LineageTreeNode[] {
